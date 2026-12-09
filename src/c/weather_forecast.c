@@ -2,7 +2,7 @@
 #include "weather_forecast.h"
 #include "config.h"
 #include "weather.h"
-#include "utils.h"
+#include "icons.h"
 
 static Layer *s_forecast_top_layer = NULL;
 static Layer *s_forecast_bottom_layer = NULL;
@@ -22,8 +22,8 @@ ForecastSlot s_forecast[NUM_FORECAST_SLOTS] = {
   { .temperature = 0, .condition_code = -1 }
 };
 
-// Forecast icons (PDC images)
-static GDrawCommandImage *s_forecast_icons[NUM_FORECAST_SLOTS] = { NULL, NULL, NULL };
+// Forecast icons (drawn in code, see icons.c)
+static WeatherIcon s_forecast_icons[NUM_FORECAST_SLOTS];
 
 // Temperature label buffers
 static char s_forecast_temp_buffers[NUM_FORECAST_SLOTS][10];
@@ -36,7 +36,6 @@ int s_hourly_temps[NUM_HOURLY_POINTS] = {0};
 int s_hourly_precip[NUM_HOURLY_POINTS] = {0};
 bool s_hourly_data_available = false;
 
-#define FORECAST_ICON_ORIG_SIZE 50
 #if defined(PBL_LARGE_DISPLAY)
   #define FORECAST_ICON_SIZE 30
 #else
@@ -58,8 +57,8 @@ static int forecast_display_ms(void) {
 void weather_forecast_update_icons() {
   for (int i = 0; i < NUM_FORECAST_SLOTS; i++) {
     bool force_day = (i > 0); // +1d and +2d are always day icons
-    uint32_t resource_id = get_weather_image_resource(s_forecast[i].condition_code, force_day);
-    load_pdc_icon(&s_forecast_icons[i], resource_id, FORECAST_ICON_ORIG_SIZE, FORECAST_ICON_SIZE);
+    s_forecast_icons[i] = weather_icon_for_code(s_forecast[i].condition_code,
+                                                force_day || s_is_day == 1);
 
     const char *unit = s_temperature_unit == 1 ? "F" : "C";
     snprintf(s_forecast_temp_buffers[i], sizeof(s_forecast_temp_buffers[i]),
@@ -259,11 +258,8 @@ static void draw_forecast_top(Layer *layer, GContext *ctx) {
                        GTextAlignmentCenter, text_color);
 
     // Draw forecast icon
-    if (s_forecast_icons[i]) {
-      GSize icon_size = gdraw_command_image_get_bounds_size(s_forecast_icons[i]);
-      GPoint icon_origin = GPoint(center_x - icon_size.w / 2, icon_y);
-      gdraw_command_image_draw(ctx, s_forecast_icons[i], icon_origin);
-    }
+    draw_weather_icon(ctx, GPoint(center_x, icon_y + FORECAST_ICON_SIZE / 2),
+                      s_forecast_icons[i], FORECAST_ICON_SIZE);
 
     // Draw temperature
     draw_outlined_text(ctx, s_forecast_temp_buffers[i], temp_font,
@@ -393,11 +389,8 @@ static void draw_daily_forecast_round(Layer *layer, GContext *ctx, GColor text_c
     int center_x = center_x0 + slot_dx[i];
     int icon_y = slot_icon_y[i];
 
-    if (s_forecast_icons[i]) {
-      GSize icon_size = gdraw_command_image_get_bounds_size(s_forecast_icons[i]);
-      gdraw_command_image_draw(ctx, s_forecast_icons[i],
-                               GPoint(center_x - icon_size.w / 2, icon_y));
-    }
+    draw_weather_icon(ctx, GPoint(center_x, icon_y + FORECAST_ICON_SIZE / 2),
+                      s_forecast_icons[i], FORECAST_ICON_SIZE);
 
     // Temperature without unit to keep the line narrow
     char slot_text[16];
@@ -701,12 +694,6 @@ void weather_forecast_deinit() {
   if (s_forecast_bottom_layer) {
     layer_destroy(s_forecast_bottom_layer);
     s_forecast_bottom_layer = NULL;
-  }
-  for (int i = 0; i < NUM_FORECAST_SLOTS; i++) {
-    if (s_forecast_icons[i]) {
-      gdraw_command_image_destroy(s_forecast_icons[i]);
-      s_forecast_icons[i] = NULL;
-    }
   }
 }
 

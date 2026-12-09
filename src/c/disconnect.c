@@ -1,17 +1,12 @@
 #include "disconnect.h"
-#include "utils.h"
-
-GDrawCommandImage *s_disconnect_icon = NULL;
+#include "icons.h"
 
 static void disconnect_icon_layer_update_proc(Layer *layer, GContext *ctx) {
-  GRect bounds = layer_get_bounds(layer);
-  GPoint origin = GPoint((bounds.size.w - gdraw_command_image_get_bounds_size(s_disconnect_icon).w) / 2,
-                         (bounds.size.h - gdraw_command_image_get_bounds_size(s_disconnect_icon).h) / 2);
-  gdraw_command_image_draw(ctx, s_disconnect_icon, origin);
+  draw_disconnect_icon(ctx, layer_get_bounds(layer));
 }
 
 void load_disconnect_icon() {
-  load_pdc_icon(&s_disconnect_icon, RESOURCE_ID_IMAGE_DISCONNECT, ORIG_DISCONNECT_ICON_SIZE, DISCONNECT_ICON_SIZE);
+  // Drawn in code (icons.c), nothing to load
 }
 
 void draw_disconnect_info(InfoLayer* info_layer) {

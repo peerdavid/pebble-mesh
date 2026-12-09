@@ -1,18 +1,15 @@
 #include "heart_rate.h"
+#include "icons.h"
 
-GDrawCommandImage *s_heart_icon = NULL;
 char s_heart_buffer[8] = "--";
 int heart_rate_bpm = 0;
 
 static void heart_icon_layer_update_proc(Layer *layer, GContext *ctx) {
-  GRect bounds = layer_get_bounds(layer);
-  GPoint origin = GPoint((bounds.size.w - gdraw_command_image_get_bounds_size(s_heart_icon).w) / 2,
-                         (bounds.size.h - gdraw_command_image_get_bounds_size(s_heart_icon).h) / 2);
-  gdraw_command_image_draw(ctx, s_heart_icon, origin);
+  draw_heart_icon(ctx, layer_get_bounds(layer));
 }
 
 void load_heart_icon() {
-  load_pdc_icon(&s_heart_icon, RESOURCE_ID_IMAGE_HEART, ORIG_HEART_ICON_SIZE, HEART_ICON_SIZE);
+  // Drawn in code (icons.c), nothing to load
 }
 
 void update_heart_rate() {
@@ -37,7 +34,7 @@ void draw_heart_rate_info(InfoLayer* info_layer) {
   y_offset = 3;
 #endif
 
-  // Heart icon via PDC draw command
+  // Heart icon (drawn in code, see icons.c)
   GRect icon_frame = GRect(x_pos, y_pos - 8 - y_offset, HEART_ICON_SIZE, HEART_ICON_SIZE);
   info_layer->custom_layer = layer_create(icon_frame);
   layer_set_update_proc(info_layer->custom_layer, heart_icon_layer_update_proc);

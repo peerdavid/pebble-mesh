@@ -3,16 +3,13 @@
 
 #include <pebble.h>
 #include "config.h"
-#include "utils.h"
 
-#define ORIG_HEART_ICON_SIZE 25
 #if defined(PBL_LARGE_DISPLAY)
   #define HEART_ICON_SIZE 44
 #else
   #define HEART_ICON_SIZE 32
 #endif
 
-extern GDrawCommandImage *s_heart_icon;
 extern char s_heart_buffer[8];
 extern int heart_rate_bpm;
 

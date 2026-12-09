@@ -1,18 +1,15 @@
 #include "calendar.h"
+#include "icons.h"
 
-GDrawCommandImage *s_calendar_icon = NULL;
 char s_day_buffer[3];
 
 static void calendar_layer_update_proc(Layer *layer, GContext *ctx) {
-  GRect bounds = layer_get_bounds(layer);
-  GPoint origin = GPoint((bounds.size.w - gdraw_command_image_get_bounds_size(s_calendar_icon).w) / 2,
-                         (bounds.size.h - gdraw_command_image_get_bounds_size(s_calendar_icon).h) / 2);
-  gdraw_command_image_draw(ctx, s_calendar_icon, origin);
+  draw_calendar_icon(ctx, layer_get_bounds(layer));
 }
 
 
 void load_calendar_icon() {
-  load_pdc_icon(&s_calendar_icon, RESOURCE_ID_IMAGE_CALENDAR, ORIG_CAL_ICON_SIZE, CAL_ICON_SIZE);
+  // Drawn in code (icons.c), nothing to load
 }
 
 void update_day() {
@@ -34,7 +31,7 @@ void draw_calendar_info(InfoLayer* info_layer) {
     left_shift = -1;
   }
 
-  // Calendar icon via PDC draw command
+  // Calendar icon (drawn in code, see icons.c)
   GRect icon_frame = GRect(x_pos, y_pos, CAL_ICON_SIZE, CAL_ICON_SIZE);
   info_layer->custom_layer = layer_create(icon_frame);
   layer_set_update_proc(info_layer->custom_layer, calendar_layer_update_proc);
@@ -43,7 +40,8 @@ void draw_calendar_info(InfoLayer* info_layer) {
 #if defined(PBL_LARGE_DISPLAY)
   GRect text_frame = GRect(x_pos + left_shift, y_pos+6, CAL_ICON_SIZE, CAL_ICON_SIZE);
 #else
-  GRect text_frame = GRect(x_pos + left_shift, y_pos+2, CAL_ICON_SIZE, CAL_ICON_SIZE);
+  // Digits centered in the page below the binder rings
+  GRect text_frame = GRect(x_pos + left_shift, y_pos, CAL_ICON_SIZE, CAL_ICON_SIZE);
 #endif
   info_layer->text_layer1 = text_layer_create(text_frame);
   text_layer_set_background_color(info_layer->text_layer1, GColorClear);

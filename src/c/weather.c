@@ -1,12 +1,11 @@
 #include "weather.h"
-#include "utils.h"
+#include "icons.h"
 
 
 /*
  * Definitions
  */
 int s_current_weather_code = -1; // -1 indicates no weather data yet
-GDrawCommandImage *s_weather_icon = NULL;
 char s_temperature_buffer[8];
 char s_location_buffer[20];
 time_t s_weather_last_received = 0;
@@ -16,9 +15,9 @@ time_t s_weather_last_received = 0;
   */
 static void weather_icon_layer_update_proc(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
-  GPoint origin = GPoint((bounds.size.w - gdraw_command_image_get_bounds_size(s_weather_icon).w) / 2,
-                         (bounds.size.h - gdraw_command_image_get_bounds_size(s_weather_icon).h) / 2);
-  gdraw_command_image_draw(ctx, s_weather_icon, origin);
+  draw_weather_icon(ctx, GPoint(bounds.size.w / 2, bounds.size.h / 2),
+                    weather_icon_for_code(s_current_weather_code, s_is_day == 1),
+                    WEATHER_ICON_SIZE);
 }
 
 void draw_weather_info(InfoLayer* info_layer) {
@@ -27,7 +26,7 @@ void draw_weather_info(InfoLayer* info_layer) {
   int y_pos = bounds.size.h / 2 - WEATHER_ICON_SIZE / 2;
   int x_pos = (bounds.size.w / 2) - WEATHER_ICON_SIZE / 2;
 
-  // Create weather icon layer via PDC draw command
+  // Weather icon layer (drawn in code, see icons.c)
   info_layer->custom_layer = layer_create(GRect(x_pos, y_pos, WEATHER_ICON_SIZE, WEATHER_ICON_SIZE));
   layer_set_update_proc(info_layer->custom_layer, weather_icon_layer_update_proc);
 
@@ -82,50 +81,9 @@ void draw_temperature_info(InfoLayer* info_layer) {
   layer_add_child(layer, text_layer_get_layer(info_layer->text_layer2));
 }
 
-uint32_t get_weather_image_resource(int weather_code, bool force_day) {
-
-  // Handle error case with question mark icon
-  if (weather_code == -1) {
-    return RESOURCE_ID_IMAGE_QUESTION; // Error/No data
-  }
-
-  bool is_day = force_day || (s_is_day == 1);
-
-  // Based on WMO Weather interpretation codes
-  if (weather_code == 0) {
-    if (is_day) {
-      return RESOURCE_ID_IMAGE_SUNNY; // Clear sky day
-    } else {
-      return RESOURCE_ID_IMAGE_CLEAR_NIGHT; // Clear sky night
-    }
-  } else if (weather_code <= 3) { // FAIL
-    if (is_day) {
-      return RESOURCE_ID_IMAGE_PARTLY_CLOUDY; // Mostly cloudy day
-    } else {
-      return RESOURCE_ID_IMAGE_PARTLY_CLOUDY_NIGHT; // Mostly cloudy night
-    }
-  } else if (weather_code <= 48) {
-    return RESOURCE_ID_IMAGE_CLOUDY; // Fog/deposits
-  } else if (weather_code <= 57) {
-    return RESOURCE_ID_IMAGE_LIGHT_RAIN; // Drizzle
-  } else if (weather_code <= 67) {
-    return RESOURCE_ID_IMAGE_HEAVY_RAIN; // Rain
-  } else if (weather_code <= 77) {
-    return RESOURCE_ID_IMAGE_LIGHT_SNOW; // Snow
-  } else if (weather_code <= 82) {
-    return RESOURCE_ID_IMAGE_LIGHT_RAIN; // Rain showers
-  } else if (weather_code <= 86) {
-    return RESOURCE_ID_IMAGE_HEAVY_SNOW; // Snow showers
-  } else if (weather_code <= 99) {
-    return RESOURCE_ID_IMAGE_THUNDERSTORM; // Thunderstorm
-  }
-
-  return RESOURCE_ID_IMAGE_QUESTION; // Unknown
-}
-
 void load_weather_icon() {
-  uint32_t resource_id = get_weather_image_resource(s_current_weather_code, false);
-  load_pdc_icon(&s_weather_icon, resource_id, ORIG_WEATHER_ICON_SIZE, WEATHER_ICON_SIZE);
+  // Drawn in code (icons.c) from s_current_weather_code / s_is_day, nothing to
+  // load
 }
 
 /*

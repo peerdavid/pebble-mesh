@@ -9,7 +9,6 @@
  * Definitions
  */
 
-#define ORIG_WEATHER_ICON_SIZE 50
 #if defined(PBL_LARGE_DISPLAY)
   #define WEATHER_ICON_SIZE 50
 #else
@@ -17,7 +16,6 @@
 #endif
 
 extern int s_current_weather_code;
-extern GDrawCommandImage *s_weather_icon;
 extern char s_temperature_buffer[8];
 extern char s_location_buffer[20];
 extern time_t s_weather_last_received; // 0 = never received live data
@@ -27,7 +25,6 @@ extern time_t s_weather_last_received; // 0 = never received live data
  */
 void draw_weather_info(InfoLayer* info_layer);
 void draw_temperature_info(InfoLayer* info_layer);
-uint32_t get_weather_image_resource(int weather_code, bool force_day);
 void load_weather_icon();
 void request_weather_update();
 void save_weather_to_storage();

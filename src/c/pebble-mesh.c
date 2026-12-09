@@ -1,6 +1,5 @@
 #include <pebble.h>
 #include "config.h"
-#include "utils.h"
 #include "weather.h"
 #include "steps.h"
 #include "battery.h"
@@ -1251,24 +1250,6 @@ static void main_window_unload(Window *window) {
   }
 
   // Destroy bitmaps
-  if (s_step_icon) {
-    gdraw_command_image_destroy(s_step_icon);
-  }
-  if (s_weather_icon) {
-    gdraw_command_image_destroy(s_weather_icon);
-  }
-  if (s_battery_icon) {
-    gdraw_command_image_destroy(s_battery_icon);
-  }
-  if (s_calendar_icon) {
-    gdraw_command_image_destroy(s_calendar_icon);
-  }
-  if (s_disconnect_icon) {
-    gdraw_command_image_destroy(s_disconnect_icon);
-  }
-  if (s_heart_icon) {
-    gdraw_command_image_destroy(s_heart_icon);
-  }
 }
 
 // --- Initialization and Deinitialization ---
