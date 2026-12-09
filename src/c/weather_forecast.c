@@ -37,7 +37,7 @@ int s_hourly_precip[NUM_HOURLY_POINTS] = {0};
 bool s_hourly_data_available = false;
 
 #define FORECAST_ICON_ORIG_SIZE 50
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   #define FORECAST_ICON_SIZE 30
 #else
   #define FORECAST_ICON_SIZE 20
@@ -159,6 +159,37 @@ static void draw_mesh_pattern(GContext *ctx, GRect area) {
   }
 }
 
+#if defined(PBL_ROUND)
+static void draw_round_border(Layer *layer, GContext *ctx);
+static void draw_hourly_graph_round(Layer *layer, GContext *ctx, GColor text_color);
+static void draw_daily_forecast_round(Layer *layer, GContext *ctx, GColor text_color);
+
+static int isqrt(int n) {
+  if (n <= 0) return 0;
+  int x = n, y = (x + 1) / 2;
+  while (y < x) { x = y; y = (x + n / x) / 2; }
+  return x;
+}
+
+// Half width of the area inside the bezel border ring at screen row
+// screen_y (the ring is drawn at radius w/2 - 2 with stroke 3, so its inner
+// edge is at w/2 - 4).
+static int round_inner_half_width(int screen_y) {
+  int r = s_screen_bounds.size.w / 2 - 4;
+  int dy = screen_y - s_screen_bounds.size.h / 2;
+  return dy >= r || dy <= -r ? 0 : isqrt(r * r - dy * dy);
+}
+
+// Shrinks a full-width separator line so it ends inside the border ring
+// (3px stroke has round caps, hence the extra 2px)
+static void round_clip_line(Layer *layer, int local_y, int *x_start, int *x_end) {
+  int half = round_inner_half_width(layer_get_frame(layer).origin.y + local_y) - 2;
+  int cx = s_screen_bounds.size.w / 2;
+  if (*x_start < cx - half) *x_start = cx - half;
+  if (*x_end > cx + half) *x_end = cx + half;
+}
+#endif
+
 static void draw_forecast_top(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
 
@@ -180,12 +211,30 @@ static void draw_forecast_top(Layer *layer, GContext *ctx) {
     line_x_start = (bounds.size.w - max_line_length) / 2;
     line_x_end = line_x_start + max_line_length;
   }
+#if defined(PBL_ROUND)
+  round_clip_line(layer, bounds.size.h - 2, &line_x_start, &line_x_end);
+#endif
   graphics_draw_line(ctx, GPoint(line_x_start, bounds.size.h - 2), GPoint(line_x_end, bounds.size.h - 2));
+
+#if defined(PBL_ROUND)
+  // Round: the hourly graph lives in the top bar (the 3-day forecast moves
+  // to the bottom bar), see draw_hourly_graph_round()
+  if (s_hourly_data_available) {
+    draw_hourly_graph_round(layer, ctx, text_color);
+  } else {
+    graphics_context_set_text_color(ctx, text_color);
+    graphics_draw_text(ctx, "No forecast data", fonts_get_system_font(FONT_KEY_GOTHIC_14),
+                       GRect(4, bounds.size.h / 2 - 10, bounds.size.w - 8, 20),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+  }
+  draw_round_border(layer, ctx);
+  return;
+#endif
 
   // Layout: 3 columns, each with hour label + icon on top + temperature below
   int col_width = bounds.size.w / NUM_FORECAST_SLOTS;
 
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   int label_y = 2;
   int icon_y = 18;
   int temp_y = icon_y + FORECAST_ICON_SIZE + 1;
@@ -224,6 +273,143 @@ static void draw_forecast_top(Layer *layer, GContext *ctx) {
   }
 }
 
+#if defined(PBL_ROUND)
+// The forecast bars are painted over the circular dark-theme border, so
+// redraw the visible part of it (same geometry as draw_frame) in the bar.
+static void draw_round_border(Layer *layer, GContext *ctx) {
+  if (!(is_dark_theme() && s_dark_show_border)) return;
+  GRect frame = layer_get_frame(layer);
+  GPoint center = GPoint(s_screen_bounds.size.w / 2 - frame.origin.x,
+                         s_screen_bounds.size.h / 2 - frame.origin.y);
+  graphics_context_set_stroke_color(ctx, get_text_color());
+  graphics_context_set_stroke_width(ctx, 3);
+  graphics_draw_circle(ctx, center, s_screen_bounds.size.w / 2 - 2);
+}
+
+// Hourly graph for round displays, shown in the top bar like on the round
+// horizon face: today from 0:00 to 23:00 at fixed positions, rain bars
+// rising from the separator line, the temperature as a line above them and
+// a dashed line at "now". The top of the circle clips the outer hours,
+// which are usually low night values anyway; the midday peak sits in the
+// wide middle.
+static void draw_hourly_graph_round(Layer *layer, GContext *ctx, GColor text_color) {
+  GRect bounds = layer_get_bounds(layer);
+  const int center_x = bounds.size.w / 2;
+  const int x_left = bounds.size.w / 10;                 // x of 0:00
+  const int x_right = bounds.size.w - bounds.size.w / 10; // x of 23:00
+  const int step = (x_right - x_left) / (NUM_HOURLY_POINTS - 1);
+  const int base_y = bounds.size.h - 4;  // just above the separator line
+  const int rain_max = 40;               // height of a 100% rain bar
+  const int temp_top = 34;
+  const int temp_bottom = bounds.size.h - 26;
+  #define GRAPH_X(h100) (x_left + ((x_right - x_left) * (h100)) / ((NUM_HOURLY_POINTS - 1) * 100))
+
+  // Hour marks every 6 hours, standing on the separator line
+  graphics_context_set_fill_color(ctx, text_color);
+  for (int h = 0; h < NUM_HOURLY_POINTS; h += 6) {
+    graphics_fill_rect(ctx, GRect(GRAPH_X(h * 100) - 1, base_y - 4, 2, 5), 0, GCornerNone);
+  }
+
+  // Rain bars
+  graphics_context_set_fill_color(ctx, GColorLightGray);
+  for (int h = 0; h < NUM_HOURLY_POINTS; h++) {
+    int bar_h = s_hourly_precip[h] * rain_max / 100;
+    if (bar_h <= 0) continue;
+    graphics_fill_rect(ctx, GRect(GRAPH_X(h * 100) - step / 2 + 1, base_y - bar_h, step - 2, bar_h),
+                       0, GCornerNone);
+  }
+
+  // Temperature scale (at least 4 degrees, so flat days stay flat)
+  int tmin = s_hourly_temps[0], tmax = s_hourly_temps[0];
+  for (int h = 1; h < NUM_HOURLY_POINTS; h++) {
+    if (s_hourly_temps[h] < tmin) tmin = s_hourly_temps[h];
+    if (s_hourly_temps[h] > tmax) tmax = s_hourly_temps[h];
+  }
+  int lo = tmin, hi = tmax;
+  if (hi - lo < 4) { lo = (lo + hi) / 2 - 2; hi = lo + 4; }
+  #define TEMP_Y(t) (temp_bottom - ((temp_bottom - temp_top) * ((t) - lo)) / (hi - lo))
+
+  // Background halo first, so the line stays clear over the rain bars
+  for (int pass = 0; pass < 2; pass++) {
+    graphics_context_set_stroke_color(ctx, pass == 0 ? get_background_color() : text_color);
+    graphics_context_set_stroke_width(ctx, pass == 0 ? 6 : 2);
+    for (int h = 0; h < NUM_HOURLY_POINTS - 1; h++) {
+      graphics_draw_line(ctx, GPoint(GRAPH_X(h * 100), TEMP_Y(s_hourly_temps[h])),
+                              GPoint(GRAPH_X((h + 1) * 100), TEMP_Y(s_hourly_temps[h + 1])));
+    }
+  }
+
+  // Now: dashed vertical line and a dot on the temperature line
+  time_t now = time(NULL);
+  struct tm *now_tm = localtime(&now);
+  int now_h100 = now_tm->tm_hour * 100 + (now_tm->tm_min * 100) / 60;
+  const int last_h100 = (NUM_HOURLY_POINTS - 1) * 100;
+  if (now_h100 > last_h100) now_h100 = last_h100;
+  int nx = GRAPH_X(now_h100);
+  // 2px dashes with a background outline, so they stay visible over the
+  // light gray rain bars and the mesh pattern
+  graphics_context_set_fill_color(ctx, get_background_color());
+  for (int y = temp_top - 6; y < base_y; y += 6) {
+    graphics_fill_rect(ctx, GRect(nx - 2, y - 1, 4, 5), 0, GCornerNone);
+  }
+  graphics_context_set_fill_color(ctx, text_color);
+  for (int y = temp_top - 6; y < base_y; y += 6) {
+    graphics_fill_rect(ctx, GRect(nx - 1, y, 2, 3), 0, GCornerNone);
+  }
+  int h0 = now_h100 / 100;
+  int h1 = h0 < NUM_HOURLY_POINTS - 1 ? h0 + 1 : h0;
+  int f = now_h100 % 100;
+  int now_y = TEMP_Y(s_hourly_temps[h0]) +
+              ((TEMP_Y(s_hourly_temps[h1]) - TEMP_Y(s_hourly_temps[h0])) * f) / 100;
+  graphics_context_set_fill_color(ctx, get_background_color());
+  graphics_fill_circle(ctx, GPoint(nx, now_y), 5);
+  graphics_context_set_fill_color(ctx, text_color);
+  graphics_fill_circle(ctx, GPoint(nx, now_y), 3);
+  #undef TEMP_Y
+  #undef GRAPH_X
+
+  // High / low readout at the top of the dome, above the curve
+  char hilo[20];
+  snprintf(hilo, sizeof(hilo), "%d° / %d°", tmax, tmin);
+  draw_outlined_text(ctx, hilo, fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD),
+                     GRect(center_x - 40, 10, 80, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, text_color);
+}
+
+// 3-day forecast for round displays, shown in the bottom bar: the three
+// slots sit on an arc that follows the bezel - the middle slot low down
+// where the screen is narrow, the outer slots higher up and further out
+// where the circle is wider. Each slot is an icon with a compact "Now 13°"
+// line below.
+static void draw_daily_forecast_round(Layer *layer, GContext *ctx, GColor text_color) {
+  GRect bounds = layer_get_bounds(layer);
+  static const int slot_dx[NUM_FORECAST_SLOTS] = { -60, 0, 60 };
+  static const int slot_icon_y[NUM_FORECAST_SLOTS] = { 6, 28, 6 };
+  const int slot_w = 60;
+  GFont slot_font = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+  const int center_x0 = bounds.size.w / 2;
+
+  for (int i = 0; i < NUM_FORECAST_SLOTS; i++) {
+    int center_x = center_x0 + slot_dx[i];
+    int icon_y = slot_icon_y[i];
+
+    if (s_forecast_icons[i]) {
+      GSize icon_size = gdraw_command_image_get_bounds_size(s_forecast_icons[i]);
+      gdraw_command_image_draw(ctx, s_forecast_icons[i],
+                               GPoint(center_x - icon_size.w / 2, icon_y));
+    }
+
+    // Temperature without unit to keep the line narrow
+    char slot_text[16];
+    snprintf(slot_text, sizeof(slot_text), "%s %d°", s_hour_labels[i], s_forecast[i].temperature);
+    draw_outlined_text(ctx, slot_text, slot_font,
+                       GRect(center_x - slot_w / 2, icon_y + FORECAST_ICON_SIZE - 2, slot_w, 22),
+                       GTextOverflowModeTrailingEllipsis,
+                       GTextAlignmentCenter, text_color);
+  }
+}
+#endif
+
 static void draw_forecast_bottom(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
 
@@ -245,7 +431,16 @@ static void draw_forecast_bottom(Layer *layer, GContext *ctx) {
     line_x_start = (bounds.size.w - max_line_length) / 2;
     line_x_end = line_x_start + max_line_length;
   }
+#if defined(PBL_ROUND)
+  round_clip_line(layer, 1, &line_x_start, &line_x_end);
+#endif
   graphics_draw_line(ctx, GPoint(line_x_start, 1), GPoint(line_x_end, 1));
+
+#if defined(PBL_ROUND)
+  draw_daily_forecast_round(layer, ctx, text_color);
+  draw_round_border(layer, ctx);
+  return;
+#endif
 
   if (!s_hourly_data_available) {
     graphics_context_set_text_color(ctx, text_color);
@@ -371,19 +566,29 @@ static void cancel_animations() {
   s_is_animating = false;
 }
 
-// Get the hidden/visible frame positions for each layer
+// Get the hidden/visible frame positions for each layer.
+// The bars end exactly on the time separator lines (screen center
+// -/+ TIME_LINE_OFFSET) so their own separator line, drawn 3px wide, covers
+// the time line pixel for pixel.
+static int top_bar_height() {
+  // separator drawn at local y = height - 2, i.e. on line_y_upper
+  return s_screen_bounds.size.h / 2 - TIME_LINE_OFFSET + 2;
+}
+static int bottom_bar_y() {
+  // separator drawn at local y = 1, i.e. on line_y_lower
+  return s_screen_bounds.size.h / 2 + TIME_LINE_OFFSET - 1;
+}
 static GRect top_hidden_frame() {
-  return GRect(0, -(WEATHER_FORECAST_BAR_HEIGHT + 1), s_screen_bounds.size.w, WEATHER_FORECAST_BAR_HEIGHT + 1);
+  return GRect(0, -top_bar_height(), s_screen_bounds.size.w, top_bar_height());
 }
 static GRect top_visible_frame() {
-  return GRect(0, 0, s_screen_bounds.size.w, WEATHER_FORECAST_BAR_HEIGHT + 1);
+  return GRect(0, 0, s_screen_bounds.size.w, top_bar_height());
 }
 static GRect bottom_hidden_frame() {
-  return GRect(0, s_screen_bounds.size.h, s_screen_bounds.size.w, WEATHER_FORECAST_BAR_HEIGHT);
+  return GRect(0, s_screen_bounds.size.h, s_screen_bounds.size.w, s_screen_bounds.size.h - bottom_bar_y());
 }
 static GRect bottom_visible_frame() {
-  int bottom_y = s_screen_bounds.size.h - WEATHER_FORECAST_BAR_HEIGHT;
-  return GRect(0, bottom_y, s_screen_bounds.size.w, WEATHER_FORECAST_BAR_HEIGHT);
+  return GRect(0, bottom_bar_y(), s_screen_bounds.size.w, s_screen_bounds.size.h - bottom_bar_y());
 }
 
 static void anim_show_stopped(Animation *animation, bool finished, void *context) {

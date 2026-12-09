@@ -31,7 +31,7 @@ void draw_custom_url_info(InfoLayer* info_layer) {
 
   if (two_lines) {
     // Line 1 - bigger font (matches temperature line)
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
     GRect line1_frame = GRect(0, y_center - 16, bounds.size.w, 28);
 #else
     GRect line1_frame = GRect(0, y_center - 14, bounds.size.w, 24);
@@ -40,7 +40,7 @@ void draw_custom_url_info(InfoLayer* info_layer) {
     text_layer_set_background_color(info_layer->text_layer1, GColorClear);
     text_layer_set_text_color(info_layer->text_layer1, text_color);
     text_layer_set_text(info_layer->text_layer1, s_custom_line1);
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
     text_layer_set_font(info_layer->text_layer1, fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD));
 #else
     text_layer_set_font(info_layer->text_layer1, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
@@ -49,7 +49,7 @@ void draw_custom_url_info(InfoLayer* info_layer) {
     layer_add_child(layer, text_layer_get_layer(info_layer->text_layer1));
 
     // Line 2 - smaller font (matches location line)
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
     GRect line2_frame = GRect(0, y_center + 12, bounds.size.w, 24);
 #else
     GRect line2_frame = GRect(0, y_center + 8, bounds.size.w, 18);
@@ -58,7 +58,7 @@ void draw_custom_url_info(InfoLayer* info_layer) {
     text_layer_set_background_color(info_layer->text_layer2, GColorClear);
     text_layer_set_text_color(info_layer->text_layer2, text_color);
     text_layer_set_text(info_layer->text_layer2, s_custom_line2);
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
     text_layer_set_font(info_layer->text_layer2, fonts_get_system_font(FONT_KEY_GOTHIC_18));
 #else
     text_layer_set_font(info_layer->text_layer2, fonts_get_system_font(FONT_KEY_GOTHIC_14));
@@ -72,7 +72,7 @@ void draw_custom_url_info(InfoLayer* info_layer) {
     text_layer_set_background_color(info_layer->text_layer1, GColorClear);
     text_layer_set_text_color(info_layer->text_layer1, text_color);
     text_layer_set_text(info_layer->text_layer1, s_custom_line1);
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
     text_layer_set_font(info_layer->text_layer1, fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD));
 #else
     text_layer_set_font(info_layer->text_layer1, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));

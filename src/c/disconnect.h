@@ -5,7 +5,7 @@
 #include "config.h"
 
 #define ORIG_DISCONNECT_ICON_SIZE 25
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   #define DISCONNECT_ICON_SIZE 44
 #else
   #define DISCONNECT_ICON_SIZE 32

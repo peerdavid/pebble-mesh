@@ -1,7 +1,7 @@
 {
   "name": "pebble-mesh",
   "author": "David Peer",
-  "version": "1.66",
+  "version": "1.69",
   "keywords": [
     "clock",
     "minimal",
@@ -11,7 +11,7 @@
   ],
   "private": true,
   "dependencies": {
-    "pebble-clay": "^1.0.4"
+    "@rebble/clay": "^1.1.0"
   },
   "pebble": {
     "displayName": "Pebble Mesh",
@@ -24,7 +24,8 @@
     "targetPlatforms": [
       "basalt",
       "diorite",
-      "emery"
+      "emery",
+      "gabbro"
     ],
     "watchapp": {
       "watchface": true

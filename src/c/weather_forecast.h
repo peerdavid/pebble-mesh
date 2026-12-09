@@ -3,14 +3,9 @@
 #define WEATHER_FORECAST_H
 
 #include <pebble.h>
+#include "platform.h"
 
 // Weather detail bar height extends from top of screen to the upper horizontal line
-#if defined(PBL_PLATFORM_EMERY)
-  #define WEATHER_FORECAST_BAR_HEIGHT 73  // bounds.size.h/2 - 41 on emery (228/2 - 41 = 73), matches line_y_upper/lower
-#else
-  #define WEATHER_FORECAST_BAR_HEIGHT 55  // bounds.size.h/2 - 30 on standard (168/2 - 30 = 54)
-#endif
-
 #define WEATHER_FORECAST_ANIM_DURATION_MS 1000
 
 #define NUM_FORECAST_SLOTS 3

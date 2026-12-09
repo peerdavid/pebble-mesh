@@ -6,7 +6,7 @@
 #include "utils.h"
 
 #define ORIG_STEP_ICON_SIZE 25
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   #define STEP_ICON_SIZE 44
 #else
   #define STEP_ICON_SIZE 32

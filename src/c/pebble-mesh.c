@@ -556,10 +556,23 @@ static void frame_cache_store(GContext *ctx) {
 
   GRect fb_bounds = gbitmap_get_bounds(fb);
   if (!s_frame_cache) {
-    s_frame_cache = gbitmap_create_blank(fb_bounds.size, gbitmap_get_format(fb));
+    s_frame_cache = gbitmap_create_blank(fb_bounds.size,
+                                         PBL_IF_ROUND_ELSE(GBitmapFormat8Bit, gbitmap_get_format(fb)));
   }
 
   if (s_frame_cache) {
+#if defined(PBL_ROUND)
+    // Round displays use a circular framebuffer where every row holds only
+    // the visible pixels (min_x..max_x), so copy row by row via row info.
+    // The cache itself is a plain 8-bit bitmap (circular bitmaps cannot be
+    // created by apps).
+    for (int y = 0; y < fb_bounds.size.h; y++) {
+      GBitmapDataRowInfo src_row = gbitmap_get_data_row_info(fb, y);
+      GBitmapDataRowInfo dst_row = gbitmap_get_data_row_info(s_frame_cache, y);
+      memcpy(dst_row.data + src_row.min_x, src_row.data + src_row.min_x,
+             src_row.max_x - src_row.min_x + 1);
+    }
+#else
     uint8_t *src = gbitmap_get_data(fb);
     uint8_t *dst = gbitmap_get_data(s_frame_cache);
     uint16_t src_stride = gbitmap_get_bytes_per_row(fb);
@@ -568,6 +581,7 @@ static void frame_cache_store(GContext *ctx) {
     for (int y = 0; y < fb_bounds.size.h; y++) {
       memcpy(dst + y * dst_stride, src + y * src_stride, copy_bytes);
     }
+#endif
     s_frame_cache_valid = true;
   } else {
     APP_LOG(APP_LOG_LEVEL_WARNING, "Frame cache alloc failed, drawing frame directly");
@@ -607,7 +621,11 @@ static void draw_frame(Layer *layer, GContext *ctx) {
   if(BORDER_THICKNESS > 0 && is_dark_theme() && s_dark_show_border) {
     graphics_context_set_stroke_color(ctx, frame_color);
     graphics_context_set_stroke_width(ctx, BORDER_THICKNESS);
+#if defined(PBL_ROUND)
+    graphics_draw_circle(ctx, grect_center_point(&bounds), bounds.size.w / 2 - 2);
+#else
     graphics_draw_rect(ctx, GRect(1, 1, bounds.size.w - 2, bounds.size.h - 2));
+#endif
   }
 
   // In case we have light theme, we draw a gray rectangle in the middle
@@ -618,13 +636,8 @@ static void draw_frame(Layer *layer, GContext *ctx) {
     const int max_line_length = bounds.size.w * 0.8;
     const int line_x_start_full = (bounds.size.w - max_line_length) / 2;
     const int time_y = bounds.size.h / 2;
-#if defined(PBL_PLATFORM_EMERY)
-    const int line_y_upper = time_y - 41;
-    const int line_y_lower = time_y + 41;
-#else
-    const int line_y_upper = time_y - 30;
-    const int line_y_lower = time_y + 30;
-#endif
+    const int line_y_upper = time_y - TIME_LINE_OFFSET;
+    const int line_y_lower = time_y + TIME_LINE_OFFSET;
 
     graphics_fill_rect(ctx, GRect(line_x_start_full, line_y_upper + 4, max_line_length, line_y_lower - line_y_upper - 7), 0, GCornerNone);
   }
@@ -665,13 +678,8 @@ static void draw_animation(Layer *layer, GContext *ctx) {
   const int line_x_start_full = (bounds.size.w - max_line_length) / 2;
   const int line_x_end_full = line_x_start_full + max_line_length;
   const int time_y = bounds.size.h / 2;
-#if defined(PBL_PLATFORM_EMERY)
-  const int line_y_upper = time_y - 41;
-  const int line_y_lower = time_y + 41;
-#else
-  const int line_y_upper = time_y - 30;
-    const int line_y_lower = time_y + 30;
-#endif
+  const int line_y_upper = time_y - TIME_LINE_OFFSET;
+  const int line_y_lower = time_y + TIME_LINE_OFFSET;
 
   // The lines are static - only the time is animated
   graphics_context_set_stroke_color(ctx, color);
@@ -689,19 +697,19 @@ static void draw_animation(Layer *layer, GContext *ctx) {
 // --- Draw Time with Outline ---
 static void draw_time(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   // LECO 60 exists only on newer PebbleOS firmware. Older firmware returns
   // the tiny fallback font for unknown keys, so detect that and use
   // Roboto 49 instead.
-  static GFont s_emery_time_font = NULL;
-  if (s_emery_time_font == NULL) {
+  static GFont s_large_time_font = NULL;
+  if (s_large_time_font == NULL) {
     GFont leco_60 = fonts_get_system_font(FONT_KEY_LECO_60_NUMBERS_AM_PM);
     if (leco_60 == fonts_get_system_font("RESOURCE_ID_NONEXISTENT_FONT")) {
       leco_60 = fonts_get_system_font(FONT_KEY_ROBOTO_BOLD_SUBSET_49);
     }
-    s_emery_time_font = leco_60;
+    s_large_time_font = leco_60;
   }
-  GFont font = s_emery_time_font;
+  GFont font = s_large_time_font;
 #else
   GFont font = fonts_get_system_font(FONT_KEY_LECO_42_NUMBERS);
 #endif
@@ -761,7 +769,7 @@ static void draw_time(Layer *layer, GContext *ctx) {
 // --- Draw Date with Outline ---
 static void draw_date(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
 #else
   GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
@@ -1020,20 +1028,30 @@ static void delayed_custom_url_request(void *data) {
 // Initialize the 4 info layers with proper positioning
 static void init_info_layers(GRect bounds) {
 
+#if defined(PBL_ROUND)
+  // On the round display the screen corners are cut off, so the quadrants
+  // are pulled towards the center until their content fits inside the
+  // circle. The circular border sits outside of them, so no theme offset.
+  const int margin_w = 34;
+  const int margin_h = 22;
+  const int info_layer_width = bounds.size.w / 2 - margin_w - 4;
+  const int info_layer_height = 60;
+#else
   int theme_offset = (is_dark_theme() && s_dark_show_border) ? 2 : 0;
   const int info_layer_width = bounds.size.w / 2 - BORDER_THICKNESS - 2 - theme_offset;
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   const int info_layer_height = 60;
 #else
   const int info_layer_height = 44;
 #endif
 
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   int margin_w = 2 + theme_offset;
 #else
   int margin_w = 6 + theme_offset;
 #endif
   const int margin_h = 4;
+#endif
 
   // Upper left
   s_info_layers[LAYER_UPPER_LEFT].bounds = GRect(margin_w, margin_h, info_layer_width, info_layer_height);
@@ -1150,7 +1168,7 @@ static void main_window_load(Window *window) {
   layer_add_child(window_layer, s_animation_layer);
 
    // Create Time Layer
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
    const int time_y_pos = bounds.size.h / 2 - 20 - 28;
 #else
    const int time_y_pos = bounds.size.h / 2 - 20 - 14;
@@ -1159,7 +1177,7 @@ static void main_window_load(Window *window) {
    // height) so animation refreshes repaint less area - better for battery
    // on the always-on display. Anchored at the time position and ending
    // just above the date layer.
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
    const int time_band_height = 72;
 #else
    const int time_band_height = 48;
@@ -1170,7 +1188,7 @@ static void main_window_load(Window *window) {
    layer_add_child(window_layer, s_time_layer);
 
   // Create the Date Layer (Center below time)
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   s_date_layer = layer_create(
       GRect(0, time_y_pos + 56, bounds.size.w, 28));
 #else

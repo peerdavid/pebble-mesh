@@ -10,7 +10,7 @@
  */
 
 #define ORIG_WEATHER_ICON_SIZE 50
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   #define WEATHER_ICON_SIZE 50
 #else
   #define WEATHER_ICON_SIZE 36

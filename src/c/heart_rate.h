@@ -6,7 +6,7 @@
 #include "utils.h"
 
 #define ORIG_HEART_ICON_SIZE 25
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   #define HEART_ICON_SIZE 44
 #else
   #define HEART_ICON_SIZE 32

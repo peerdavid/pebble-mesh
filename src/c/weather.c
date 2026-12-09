@@ -41,7 +41,7 @@ void draw_temperature_info(InfoLayer* info_layer) {
   int y_center = bounds.size.h / 2 - 10;
   
   // Create temperature text layer
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   GRect temp_frame = GRect(0, y_center-16, bounds.size.w, 28);
 #else
   GRect temp_frame = GRect(0, y_center-14, bounds.size.w, 24);
@@ -51,14 +51,14 @@ void draw_temperature_info(InfoLayer* info_layer) {
   text_layer_set_text_color(info_layer->text_layer1, get_text_color());
   text_layer_set_text(info_layer->text_layer1, s_temperature_buffer);
 
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   text_layer_set_font(info_layer->text_layer1, fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD));
 #else
   text_layer_set_font(info_layer->text_layer1, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
 #endif
 
   // Create location text layer
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   GRect location_frame = GRect(0, y_center+12, bounds.size.w, 24);
 #else
   GRect location_frame = GRect(0, y_center+8, bounds.size.w, 18);
@@ -67,7 +67,7 @@ void draw_temperature_info(InfoLayer* info_layer) {
   text_layer_set_background_color(info_layer->text_layer2, GColorClear);
   text_layer_set_text_color(info_layer->text_layer2, get_text_color());
   text_layer_set_text(info_layer->text_layer2, s_location_buffer);
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   text_layer_set_font(info_layer->text_layer2, fonts_get_system_font(FONT_KEY_GOTHIC_18));
 #else
   text_layer_set_font(info_layer->text_layer2, fonts_get_system_font(FONT_KEY_GOTHIC_14));

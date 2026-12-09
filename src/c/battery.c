@@ -25,7 +25,7 @@ void draw_battery_info(InfoLayer* info_layer) {
   int y_pos = bounds.size.h / 2 - BATTERY_ICON_SIZE / 2;
   int y_offset = 0;
   
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   y_offset = 3;
 #endif
 
@@ -49,7 +49,7 @@ void draw_battery_info(InfoLayer* info_layer) {
   bitmap_layer_set_background_color(info_layer->bitmap_layer_2, GColorLightGray);
 
   // Battery percentage text
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   GRect text_frame = GRect(0, y_pos + 16, bounds.size.w, 28);
 #else
   GRect text_frame = GRect(0, y_pos + 12, bounds.size.w, 24);
@@ -58,7 +58,7 @@ void draw_battery_info(InfoLayer* info_layer) {
   text_layer_set_background_color(info_layer->text_layer1, GColorClear);
   text_layer_set_text_color(info_layer->text_layer1, get_text_color());
   text_layer_set_text(info_layer->text_layer1, s_battery_buffer);
-#if defined(PBL_PLATFORM_EMERY)
+#if defined(PBL_LARGE_DISPLAY)
   text_layer_set_font(info_layer->text_layer1, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
 #else
   text_layer_set_font(info_layer->text_layer1, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD));
