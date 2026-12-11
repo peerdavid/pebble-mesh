@@ -42,6 +42,7 @@
 #define PERSIST_KEY_DARK_BG_COLOR 32
 #define PERSIST_KEY_WEATHER_TIMESTAMP 33
 #define PERSIST_KEY_CUSTOM_DATA_TIMESTAMP 34
+// Keys 40-63 hold the plugin corners (see plugin.c)
 
 // Background color choices. Must match BG_COLOR_ENUM in src/pkjs/index.js.
 // The settings UI only offers WHITE, BLACK and GRAY on BW platforms.
@@ -94,7 +95,8 @@ typedef enum {
   INFO_TYPE_CALENDAR = 6,
   INFO_TYPE_DISCONNECT = 7,
   INFO_TYPE_HEART_RATE = 8,
-  INFO_TYPE_CUSTOM_URL = 9
+  INFO_TYPE_CUSTOM_URL = 9,
+  INFO_TYPE_PLUGIN = 10  // value pushed by a phone plugin, see plugin.c
 } InfoType;
 
 // Current layer assignments (can be changed dynamically)

@@ -27,6 +27,7 @@ There is no test suite or linter configured for this project.
 - **weather.c / weather.h** — Weather display: maps WMO condition codes to icons, renders temperature and location text.
 - **steps.c / steps.h** — Step count display using Pebble Health API, progress bar rendering against configurable daily goal.
 - **battery.c / battery.h** — Battery status icon and percentage display.
+- **plugin.c / plugin.h** — Plugin corners (`INFO_TYPE_PLUGIN`): value text and optional monochrome icon pushed from a phone plugin, persisted per corner (persist keys 40-63).
 
 The display layout uses four corner quadrants: weather icon (upper-left), temperature+location (upper-right), steps+progress (lower-left), battery (lower-right).
 
@@ -34,6 +35,7 @@ The display layout uses four corner quadrants: weather icon (upper-left), temper
 
 - **index.js** — Handles weather fetching (Open-Meteo API for weather/sunrise-sunset, BigDataCloud for reverse geocoding), GPS location, and relays settings to the watch via AppMessage keys.
 - **config.js** — Pebble Clay settings UI schema definition (theme, step goal, temperature unit, animations, location).
+- **plugins.js** — Pebble plugin support (phone app 2.0+): adds installed plugins' values as a "Plugins" group to the corner selects and subscribes to them with `Pebble.subscribeToSource`. A no-op on phone apps without plugin support.
 
 ### Watch↔Phone Communication
 

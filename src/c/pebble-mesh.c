@@ -8,6 +8,7 @@
 #include "heart_rate.h"
 #include "weather_forecast.h"
 #include "custom_url.h"
+#include "plugin.h"
 
 
 
@@ -387,6 +388,11 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     info_layers_need_update = true;
   }
 
+  // Plugin corner value (one corner per message)
+  if (plugin_handle_message(iterator)) {
+    info_layers_need_update = true;
+  }
+
   // Read disconnect position
   Tuple *disconnect_pos_tuple = dict_find(iterator, MESSAGE_KEY_DISCONNECT_POSITION);
   if (disconnect_pos_tuple) {
@@ -426,15 +432,16 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
 // --- Update Time Function ---
 
 // Repaint only the quadrants whose content update_time() rewrites (steps,
-// heart rate, calendar day). Their text layers point at static buffers, so
+// heart rate, calendar day, plugin countdowns). Their text layers point at static buffers, so
 // rewriting the buffer alone doesn't schedule a redraw - and dirtying the
 // full-screen frame layer instead forces a whole-display refresh every
 // minute, which wastes battery.
-static void mark_time_dependent_info_layers_dirty() {
+static void mark_time_dependent_info_layers_dirty(bool plugins_changed) {
   for (int i = 0; i < NUM_INFO_LAYERS; i++) {
     InfoType type = s_layer_assignments[i];
     if (s_info_layers[i].layer &&
-        (type == INFO_TYPE_STEPS || type == INFO_TYPE_HEART_RATE || type == INFO_TYPE_CALENDAR)) {
+        (type == INFO_TYPE_STEPS || type == INFO_TYPE_HEART_RATE || type == INFO_TYPE_CALENDAR ||
+         (type == INFO_TYPE_PLUGIN && plugins_changed))) {
       layer_mark_dirty(s_info_layers[i].layer);
     }
   }
@@ -463,7 +470,8 @@ static void update_time() {
   update_step_count();
   update_heart_rate();
   update_day();
-  mark_time_dependent_info_layers_dirty();
+  bool plugins_changed = plugin_update_countdowns();
+  mark_time_dependent_info_layers_dirty(plugins_changed);
 }
 
 // --- Battery Handler ---
@@ -865,6 +873,9 @@ static void draw_info_for_type(InfoType info_type, InfoLayer* info_layer) {
       break;
     case INFO_TYPE_CUSTOM_URL:
       draw_custom_url_info(info_layer);
+      break;
+    case INFO_TYPE_PLUGIN:
+      draw_plugin_info(info_layer);
       break;
     case INFO_TYPE_COLORED_BOX:
       draw_colored_box_info(info_layer);
@@ -1292,6 +1303,7 @@ static void init() {
   load_vibrate_on_disconnect_from_storage();
   load_bg_colors_from_storage();
   load_custom_lines_from_storage();
+  plugin_load_from_storage();
 
   s_last_was_dark = is_dark_theme();
 
@@ -1305,7 +1317,9 @@ static void init() {
 
   // Initialize App Message
   app_message_register_inbox_received(inbox_received_callback);
-  app_message_open(768, 128); // Buffer size for weather + forecast + layout + config data
+  // Inbox: weather + forecast + layout + config data, and a plugin corner
+  // with its icon (up to 36x36 at 4 bits per pixel, ~700 bytes)
+  app_message_open(1024, 128);
 
   // Subscribe to MINUTE_UNIT (for time update/minute-start trigger) and SECOND_UNIT (for stop trigger)
   tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
@@ -1333,6 +1347,7 @@ static void deinit() {
   battery_state_service_unsubscribe();
   connection_service_unsubscribe();
   accel_tap_service_unsubscribe();
+  plugin_deinit();
 }
 
 // --- Main Program Loop ---

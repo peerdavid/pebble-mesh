@@ -1,5 +1,6 @@
 var Clay = require('@rebble/clay');
 var clayConfig = require('./config');
+var plugins = require('./plugins');
 var clay = new Clay(clayConfig, null, { autoHandleEvents: false });
 
 // Default configuration
@@ -567,14 +568,16 @@ function sendNextInQueue() {
         setTimeout(sendNextInQueue, 200);
       } else {
         console.log('Giving up on: ' + entry.label);
+        if (entry.onGiveUp) entry.onGiveUp();
         sendNextInQueue();
       }
     }
   );
 }
 
-function enqueueMessage(label, message) {
-  messageQueue.push({ label: label, message: message, retried: false });
+// onGiveUp (optional) runs when the message could not be delivered
+function enqueueMessage(label, message, onGiveUp) {
+  messageQueue.push({ label: label, message: message, retried: false, onGiveUp: onGiveUp });
   if (!isSending) {
     sendNextInQueue();
   }
@@ -798,32 +801,43 @@ Pebble.addEventListener('webviewclosed', function(e) {
     layoutChanged = true;
   }
 
-  if (dict.LAYOUT_UPPER_LEFT) {
-    config.layoutUpperLeft = parseInt(dict.LAYOUT_UPPER_LEFT.value);
-    localStorage.setItem('LAYOUT_UPPER_LEFT', config.layoutUpperLeft);
+  // A corner is either a built-in complication (its InfoType number) or a
+  // plugin value (encoded spec, see plugins.js) which the watch shows as
+  // INFO_TYPE_PLUGIN.
+  var layoutFields = [
+    { key: 'LAYOUT_UPPER_LEFT', field: 'layoutUpperLeft' },
+    { key: 'LAYOUT_UPPER_RIGHT', field: 'layoutUpperRight' },
+    { key: 'LAYOUT_LOWER_LEFT', field: 'layoutLowerLeft' },
+    { key: 'LAYOUT_LOWER_RIGHT', field: 'layoutLowerRight' }
+  ];
+  layoutFields.forEach(function(entry, slot) {
+    if (!dict[entry.key]) return;
+    var value = dict[entry.key].value;
+    var type = plugins.isPluginValue(value) ? plugins.INFO_TYPE_PLUGIN : parseInt(value);
+    if (isNaN(type)) return;
+    plugins.saveSpec(slot, value);
+    config[entry.field] = type;
+    localStorage.setItem(entry.key, type);
     layoutChanged = true;
-  }
-  if (dict.LAYOUT_UPPER_RIGHT) {
-    config.layoutUpperRight = parseInt(dict.LAYOUT_UPPER_RIGHT.value);
-    localStorage.setItem('LAYOUT_UPPER_RIGHT', config.layoutUpperRight);
-    layoutChanged = true;
-  }
-  if (dict.LAYOUT_LOWER_LEFT) {
-    config.layoutLowerLeft = parseInt(dict.LAYOUT_LOWER_LEFT.value);
-    localStorage.setItem('LAYOUT_LOWER_LEFT', config.layoutLowerLeft);
-    layoutChanged = true;
-  }
-  if (dict.LAYOUT_LOWER_RIGHT) {
-    config.layoutLowerRight = parseInt(dict.LAYOUT_LOWER_RIGHT.value);
-    localStorage.setItem('LAYOUT_LOWER_RIGHT', config.layoutLowerRight);
-    layoutChanged = true;
-  }
+  });
   if (layoutChanged) {
     console.log('Layout saved: ' + config.layoutUpperLeft + ',' + config.layoutUpperRight + ',' + config.layoutLowerLeft + ',' + config.layoutLowerRight);
     sendDataToPebble();
+    startPlugins();
   }
 
 });
+
+// Subscribe the corners that show plugin values. Plugins push their own
+// updates, so they don't need the 30 minute timer.
+function startPlugins() {
+  plugins.start([
+    config.layoutUpperLeft,
+    config.layoutUpperRight,
+    config.layoutLowerLeft,
+    config.layoutLowerRight
+  ], enqueueMessage);
+}
 
 // Update weather/custom data every 30 minutes
 setInterval(function() {
@@ -838,11 +852,15 @@ Pebble.addEventListener('ready', function() {
   console.log('PebbleKit JS ready!');
   // Push layout/config to watch immediately so panels are correct before data arrives
   sendDataToPebble();
+  startPlugins();
 });
 
 
 // Handle configuration page request
 Pebble.addEventListener('showConfiguration', function() {
   console.log('Showing configuration page');
+  // Offer the installed plugins' values as corner choices (no-op on phone
+  // apps without plugin support).
+  clay.config = plugins.extendClayConfig(clayConfig);
   Pebble.openURL(clay.generateUrl());
 });

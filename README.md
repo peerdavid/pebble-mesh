@@ -9,7 +9,7 @@ Pebble Mesh is an open-source, retro-digital watch face designed for maximum cla
 ## FEATURES
 - Bold Time Display: Large, easy-to-read
 - Custom colors: Select custom colors for dark and light theme
-- Configurable Infos: Weather, temperature + location, step count, battery level, date, heart rate or data fetched from a custom url.
+- Configurable Infos: Weather, temperature + location, step count, battery level, date, heart rate, data fetched from a custom url or a value from any installed Pebble plugin (phone app 2.0+).
 - Minute Animation: Watch for a subtle, satisfying line animation every time the minute changes!
 - Detailed Weather Screen: Double flickr to open the detailed weather screen.
 - Highly Customizable: Choose what info to show where and how to show it. Different themes, animations, and more.
@@ -21,6 +21,14 @@ Pebble Mesh is an open-source, retro-digital watch face designed for maximum cla
 - Temperature Unit: °C, °F
 - Step Goal: 10k per default
 - Layout: You can select what info to display where.
+
+## PERMISSIONS & NETWORK ACCESS
+The phone app asks you to approve what Pebble Mesh may access:
+- open-meteo.com (required): Loads the weather and forecast, and finds the coordinates of a fixed city name.
+- bigdatacloud.net (optional): Shows the name of the place you are in when the location is "Current" (GPS). Without it the weather still works and "GPS Loc" is shown instead. Not used with a fixed city.
+- Location (optional): Your GPS position for the weather when the location is "Current". Not needed with a fixed city.
+- Your custom URL (optional): Only if you use the "Custom Data" info. The phone app asks you to allow that site the first time it is loaded.
+- Plugins shown in a corner load their data themselves, with the permissions you granted to each plugin.
 
 ## CONTRIBUTORS
 - peerdavid (https://github.com/peerdavid)

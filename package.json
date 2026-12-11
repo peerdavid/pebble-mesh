@@ -1,7 +1,7 @@
 {
   "name": "pebble-mesh",
   "author": "David Peer",
-  "version": "1.69",
+  "version": "1.70",
   "keywords": [
     "clock",
     "minimal",
@@ -20,6 +20,33 @@
     "enableMultiJS": true,
     "capabilities": [
       "configurable"
+    ],
+    "usesPermissions": [
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "open-meteo.com"
+          ]
+        },
+        "reason": "To load the weather forecast and look up your city",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "bigdatacloud.net"
+          ]
+        },
+        "reason": "To show the name of the place you are in",
+        "required": false
+      },
+      {
+        "name": "Location",
+        "reason": "To show the weather where you are (not needed with a fixed city)",
+        "required": false
+      }
     ],
     "targetPlatforms": [
       "basalt",
@@ -70,7 +97,14 @@
       "CUSTOM_URL_REQUEST",
       "CUSTOM_DATA_ERROR",
       "CUSTOM_LINE_1",
-      "CUSTOM_LINE_2"
+      "CUSTOM_LINE_2",
+      "PLUGIN_SLOT",
+      "PLUGIN_TEXT",
+      "PLUGIN_ENDS_AT",
+      "PLUGIN_ICON_WIDTH",
+      "PLUGIN_ICON_HEIGHT",
+      "PLUGIN_ICON_PALETTE",
+      "PLUGIN_ICON_PIXELS"
     ],
     "resources": {
       "media": []
