@@ -1,6 +1,8 @@
 # Pebble Mesh
 
-<img src="screenshots/banner.png" alt="Banner">
+<p align="center">
+  <img src="screenshots/banner.png" alt="Banner">
+</p>
 
 Pebble Mesh is an open-source, retro-digital watch face designed for maximum clarity and essential stats. This face features a signature dot-matrix grid background that gives it a crisp, monochrome, and classic aesthetic including a retro typewriter animation.
 
