@@ -27,7 +27,7 @@ There is no test suite or linter configured for this project.
 - **weather.c / weather.h** — Weather display: maps WMO condition codes to icons, renders temperature and location text.
 - **steps.c / steps.h** — Step count display using Pebble Health API, progress bar rendering against configurable daily goal.
 - **battery.c / battery.h** — Battery status icon and percentage display.
-- **plugin.c / plugin.h** — Plugin corners (`INFO_TYPE_PLUGIN`): value text and optional monochrome icon pushed from a phone plugin, persisted per corner (persist keys 40-63).
+- **plugin.c / plugin.h** — Plugin corners (`INFO_TYPE_PLUGIN`): value text (or a countdown to an end time, moving on to the next entry such as the next calendar event by itself), a small second line (title/name) when there is no icon, and an optional icon pushed from a phone plugin: the colored `image` on color watches, else the monochrome `icon` drawn in the text color, persisted per corner (persist keys 40-63).
 
 The display layout uses four corner quadrants: weather icon (upper-left), temperature+location (upper-right), steps+progress (lower-left), battery (lower-right).
 

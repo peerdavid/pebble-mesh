@@ -30,12 +30,17 @@
   #define PLUGIN_TEXT_TOP (PLUGIN_ICON_TOP + PLUGIN_ICON_SIZE - 5)  // Gothic 18: ~7px top space
 #endif
 
+// Buffer sizes must match TEXT_BYTES / SUB_BYTES in src/pkjs/plugins.js
 typedef struct {
   char text[24];      // shown as is, unless `ends_at` is set
+  char sub[32];       // second, smaller line when there is no icon; "" = none
   int32_t ends_at;    // epoch seconds (UTC), 0 = none; shown as a countdown
+  int32_t next_ends_at;  // the entry after that (e.g. the next event), 0 = none
+  char next_sub[32];
   uint8_t icon_w;     // 0 = no icon
   uint8_t icon_h;
-  uint8_t reserved[2];
+  uint8_t icon_color; // 1 = colored image, keep its colors; 0 = monochrome icon
+  uint8_t reserved;
 } PluginMeta;
 
 typedef struct {
@@ -49,7 +54,7 @@ typedef struct {
   uint8_t *pixels;
 #endif
   GColor palette[PLUGIN_PALETTE_SIZE];  // as sent by the plugin
-  GColor tinted[PLUGIN_PALETTE_SIZE];   // in the theme's text color, used by `icon`
+  GColor tinted[PLUGIN_PALETTE_SIZE];   // what `icon` is drawn with (see tint_icon)
 } PluginSlot;
 
 static PluginSlot s_slots[NUM_INFO_LAYERS];
@@ -81,10 +86,29 @@ static bool update_display(PluginSlot *slot) {
   return true;
 }
 
+static void save_meta(int index);
+
+// Once the countdown is reached, moves on to the next entry (e.g. the next
+// calendar event) if the phone sent one. Returns true when it did.
+static bool advance_to_next(int index) {
+  PluginMeta *meta = &s_slots[index].meta;
+  if (meta->ends_at <= 0 || meta->next_ends_at <= 0 || meta->ends_at > (int32_t)time(NULL)) {
+    return false;
+  }
+  meta->ends_at = meta->next_ends_at;
+  memcpy(meta->sub, meta->next_sub, sizeof(meta->sub));
+  meta->next_ends_at = 0;
+  meta->next_sub[0] = '\0';
+  save_meta(index);
+  return true;
+}
+
 bool plugin_update_countdowns(void) {
   bool changed = false;
   for (int i = 0; i < NUM_INFO_LAYERS; i++) {
-    if (s_slots[i].meta.ends_at > 0 && update_display(&s_slots[i])) changed = true;
+    if (s_slots[i].meta.ends_at <= 0) continue;
+    if (advance_to_next(i)) changed = true;
+    if (update_display(&s_slots[i])) changed = true;
   }
   return changed;
 }
@@ -172,6 +196,8 @@ static void load_slot(int index) {
   PluginMeta meta;
   persist_read_data(PERSIST_KEY_PLUGIN_META(index), &meta, sizeof(meta));
   meta.text[sizeof(meta.text) - 1] = '\0';
+  meta.sub[sizeof(meta.sub) - 1] = '\0';
+  meta.next_sub[sizeof(meta.next_sub) - 1] = '\0';
   slot->meta = meta;
   slot->meta.icon_w = 0;
   slot->meta.icon_h = 0;
@@ -225,9 +251,27 @@ bool plugin_handle_message(DictionaryIterator *iterator) {
     changed = true;
   }
 
+  Tuple *sub_tuple = dict_find(iterator, MESSAGE_KEY_PLUGIN_SUB);
+  if (sub_tuple && sub_tuple->type == TUPLE_CSTRING) {
+    snprintf(slot->meta.sub, sizeof(slot->meta.sub), "%s", sub_tuple->value->cstring);
+    changed = true;
+  }
+
   Tuple *ends_at_tuple = dict_find(iterator, MESSAGE_KEY_PLUGIN_ENDS_AT);
   if (ends_at_tuple) {
     slot->meta.ends_at = ends_at_tuple->value->int32 > 0 ? ends_at_tuple->value->int32 : 0;
+    changed = true;
+  }
+
+  Tuple *next_ends_at_tuple = dict_find(iterator, MESSAGE_KEY_PLUGIN_NEXT_ENDS_AT);
+  if (next_ends_at_tuple) {
+    slot->meta.next_ends_at = next_ends_at_tuple->value->int32 > 0 ? next_ends_at_tuple->value->int32 : 0;
+    changed = true;
+  }
+
+  Tuple *next_sub_tuple = dict_find(iterator, MESSAGE_KEY_PLUGIN_NEXT_SUB);
+  if (next_sub_tuple && next_sub_tuple->type == TUPLE_CSTRING) {
+    snprintf(slot->meta.next_sub, sizeof(slot->meta.next_sub), "%s", next_sub_tuple->value->cstring);
     changed = true;
   }
 
@@ -237,12 +281,14 @@ bool plugin_handle_message(DictionaryIterator *iterator) {
     Tuple *height_tuple = dict_find(iterator, MESSAGE_KEY_PLUGIN_ICON_HEIGHT);
     Tuple *palette_tuple = dict_find(iterator, MESSAGE_KEY_PLUGIN_ICON_PALETTE);
     Tuple *pixels_tuple = dict_find(iterator, MESSAGE_KEY_PLUGIN_ICON_PIXELS);
+    Tuple *color_tuple = dict_find(iterator, MESSAGE_KEY_PLUGIN_ICON_COLOR);
     if (w > 0 && height_tuple && palette_tuple && pixels_tuple &&
         palette_tuple->type == TUPLE_BYTE_ARRAY && pixels_tuple->type == TUPLE_BYTE_ARRAY) {
       int h = (int)height_tuple->value->int32;
       if (w <= PLUGIN_ICON_MAX && h > 0 && h <= PLUGIN_ICON_MAX &&
           create_icon(slot, w, h, palette_tuple->value->data, palette_tuple->length,
                       pixels_tuple->value->data, pixels_tuple->length)) {
+        slot->meta.icon_color = (color_tuple && color_tuple->value->int32) ? 1 : 0;
         save_icon(index, pixels_tuple->value->data, wire_stride(w) * h);
       } else {
         APP_LOG(APP_LOG_LEVEL_WARNING, "Plugin slot %d: rejected %dx%d icon", index, w, h);
@@ -255,10 +301,12 @@ bool plugin_handle_message(DictionaryIterator *iterator) {
   }
 
   if (changed) {
+    advance_to_next(index);  // the phone may send an entry that just started
     save_meta(index);
     update_display(slot);
-    APP_LOG(APP_LOG_LEVEL_DEBUG, "Plugin slot %d: '%s' ends %d icon %dx%d", index,
-            slot->display, (int)slot->meta.ends_at, slot->meta.icon_w, slot->meta.icon_h);
+    APP_LOG(APP_LOG_LEVEL_DEBUG, "Plugin slot %d: '%s' / '%s' ends %d next %d icon %dx%d", index,
+            slot->display, slot->meta.sub, (int)slot->meta.ends_at, (int)slot->meta.next_ends_at,
+            slot->meta.icon_w, slot->meta.icon_h);
   }
   return changed;
 }
@@ -266,9 +314,14 @@ bool plugin_handle_message(DictionaryIterator *iterator) {
 // --- Drawing -----------------------------------------------------------------
 
 #if defined(PBL_COLOR)
-// The plugin icon is monochrome; it is drawn in the theme's text color like
-// the built-in icons, keeping only its transparency.
+// A monochrome plugin icon is drawn in the theme's text color like the
+// built-in icons, keeping only its transparency. A colored image keeps its
+// own colors.
 static void tint_icon(PluginSlot *slot) {
+  if (slot->meta.icon_color) {
+    memcpy(slot->tinted, slot->palette, sizeof(slot->tinted));
+    return;
+  }
   GColor ink = get_text_color();
   for (int i = 0; i < PLUGIN_PALETTE_SIZE; i++) {
     uint8_t alpha = slot->palette[i].argb & 0xC0;
@@ -321,10 +374,14 @@ void draw_plugin_info(InfoLayer *info_layer) {
   *(int *)layer_get_data(info_layer->custom_layer) = info_layer->position;
   layer_set_update_proc(info_layer->custom_layer, plugin_layer_update_proc);
 
-  // Value: below the icon like the other complications, or centered and
-  // bigger when there is no icon
+  // Value: below the icon like the other complications. Without an icon it
+  // is bigger, with the sub text below it in the layout of the temperature +
+  // location corner (two lines also when only the next entry has a sub text,
+  // so the watch can switch to it without rebuilding the layers).
   GRect text_frame;
   GFont font;
+  bool two_lines = !has_icon(slot) && (slot->meta.sub[0] != '\0' || slot->meta.next_sub[0] != '\0');
+  int y_center = bounds.size.h / 2 - 10;
   if (has_icon(slot)) {
 #if defined(PBL_LARGE_DISPLAY)
     text_frame = GRect(0, PLUGIN_TEXT_TOP, bounds.size.w, 28);
@@ -332,6 +389,14 @@ void draw_plugin_info(InfoLayer *info_layer) {
 #else
     text_frame = GRect(0, PLUGIN_TEXT_TOP, bounds.size.w, 24);
     font = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+#endif
+  } else if (two_lines) {
+#if defined(PBL_LARGE_DISPLAY)
+    text_frame = GRect(0, y_center - 16, bounds.size.w, 28);
+    font = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
+#else
+    text_frame = GRect(0, y_center - 14, bounds.size.w, 24);
+    font = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
 #endif
   } else {
 #if defined(PBL_LARGE_DISPLAY)
@@ -350,6 +415,43 @@ void draw_plugin_info(InfoLayer *info_layer) {
   text_layer_set_text_alignment(info_layer->text_layer1, GTextAlignmentCenter);
   text_layer_set_overflow_mode(info_layer->text_layer1, GTextOverflowModeTrailingEllipsis);
 
+  if (two_lines) {
+#if defined(PBL_LARGE_DISPLAY)
+    // Gothic 18 like the location below the temperature; a longer text (e.g.
+    // a company name) gets Gothic 14 before it has to be cut off
+    GFont sub_font = fonts_get_system_font(FONT_KEY_GOTHIC_18);
+    GSize sub_size = graphics_text_layout_get_content_size(
+        slot->meta.sub, sub_font, GRect(0, 0, 400, 24), GTextOverflowModeTrailingEllipsis,
+        GTextAlignmentCenter);
+    bool small_sub = sub_size.w > bounds.size.w;
+    if (small_sub) sub_font = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+    info_layer->text_layer2 = text_layer_create(GRect(0, y_center + (small_sub ? 15 : 12), bounds.size.w, 24));
+    text_layer_set_font(info_layer->text_layer2, sub_font);
+#else
+    info_layer->text_layer2 = text_layer_create(GRect(0, y_center + 8, bounds.size.w, 18));
+    text_layer_set_font(info_layer->text_layer2, fonts_get_system_font(FONT_KEY_GOTHIC_14));
+#endif
+#if defined(PBL_ROUND)
+    // The bezel hides the outer end of the corner: keep a long line out of it
+    // so it ends in "..." instead of being cut off
+    {
+      bool right = info_layer->position == LAYER_UPPER_RIGHT || info_layer->position == LAYER_LOWER_RIGHT;
+      GRect frame = layer_get_frame(text_layer_get_layer(info_layer->text_layer2));
+      frame.size.w -= 12;
+      if (!right) frame.origin.x += 12;
+      layer_set_frame(text_layer_get_layer(info_layer->text_layer2), frame);
+    }
+#endif
+    text_layer_set_background_color(info_layer->text_layer2, GColorClear);
+    text_layer_set_text_color(info_layer->text_layer2, get_text_color());
+    text_layer_set_text(info_layer->text_layer2, slot->meta.sub);
+    text_layer_set_text_alignment(info_layer->text_layer2, GTextAlignmentCenter);
+    text_layer_set_overflow_mode(info_layer->text_layer2, GTextOverflowModeTrailingEllipsis);
+  }
+
   layer_add_child(layer, info_layer->custom_layer);
   layer_add_child(layer, text_layer_get_layer(info_layer->text_layer1));
+  if (info_layer->text_layer2) {
+    layer_add_child(layer, text_layer_get_layer(info_layer->text_layer2));
+  }
 }

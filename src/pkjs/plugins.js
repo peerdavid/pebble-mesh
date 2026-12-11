@@ -3,10 +3,19 @@
 //
 // The watch only knows "this corner shows plugin data" (INFO_TYPE_PLUGIN);
 // which plugin source/property feeds it is kept here, on the phone. Each
-// update is sent as one message per corner: PLUGIN_SLOT, PLUGIN_TEXT,
-// PLUGIN_ENDS_AT (epoch seconds, 0 = none; the watch then shows a countdown
-// it updates itself every minute) and, when the icon changed,
-// PLUGIN_ICON_WIDTH/HEIGHT/PALETTE/PIXELS (width 0 = no icon).
+// update is sent as one message per corner:
+// - PLUGIN_SLOT: the corner (0-3)
+// - PLUGIN_TEXT: the value (header line)
+// - PLUGIN_SUB: a second, smaller line shown when there is no icon (event
+//   title, stock name, timer phase, ...); empty = single line
+// - PLUGIN_ENDS_AT: epoch seconds, 0 = none; the watch then shows a countdown
+//   it updates itself every minute instead of PLUGIN_TEXT
+// - PLUGIN_NEXT_ENDS_AT / PLUGIN_NEXT_SUB: the entry after that (e.g. the
+//   next calendar event), which the watch switches to on its own once the
+//   first one is reached
+// - when the icon changed, PLUGIN_ICON_WIDTH/HEIGHT/PALETTE/PIXELS/COLOR
+//   (width 0 = no icon; COLOR 1 = keep the image's colors, 0 = monochrome
+//   icon drawn in the text color)
 //
 // On phone apps without plugin support every function here is a no-op and
 // the settings page looks exactly like before.
@@ -57,12 +66,19 @@ function hasShape(shapes, shape) {
   return shapes.indexOf(shape) !== -1;
 }
 
+// A property that can be drawn: the monochrome `icon` or the colored `image`
+function hasPicture(shapes) {
+  return hasShape(shapes, 'icon') || hasShape(shapes, 'image');
+}
+
 // --- Slot specs ---------------------------------------------------------
 // A spec is what a settings option value encodes:
-//   P|<plugin uuid>|<category>|<item>|<property>|<icon property or empty>
+//   P|<plugin uuid>|<category>|<item>|<property>|<icon property>|<sub property>
+// (icon and sub property may be empty)
 
 function encodeSpec(spec) {
-  return VALUE_PREFIX + [spec.plugin, spec.category, spec.item, spec.property, spec.iconProperty || ''].join('|');
+  return VALUE_PREFIX + [spec.plugin, spec.category, spec.item, spec.property,
+                         spec.iconProperty || '', spec.subProperty || ''].join('|');
 }
 
 function decodeSpec(value) {
@@ -74,7 +90,8 @@ function decodeSpec(value) {
     category: parts[1],
     item: parts[2],
     property: parts[3],
-    iconProperty: parts[4] || ''
+    iconProperty: parts[4] || '',
+    subProperty: parts[5] || ''
   };
 }
 
@@ -99,6 +116,21 @@ function saveSpec(slot, value) {
 // Technical properties that make no sense as a corner value
 var HIDDEN_PROPERTY = /(^|_)(id|code|uuid)$|^utc_offset$/;
 
+// Properties that describe an entry, in order of preference: shown as the
+// small second line below the value (e.g. the title of a calendar event)
+var SUB_PROPERTIES = ['title', 'phase', 'name', 'summary', 'label', 'symbol'];
+
+function subPropertyFor(properties, mainProperty) {
+  for (var i = 0; i < SUB_PROPERTIES.length; i++) {
+    var name = SUB_PROPERTIES[i];
+    var shapes = properties[name] || [];
+    if (name !== mainProperty && (hasShape(shapes, 'shortText') || hasShape(shapes, 'longText'))) {
+      return name;
+    }
+  }
+  return '';
+}
+
 // One group per installed plugin (sorted by plugin name) with every value the
 // watch can show in a corner: a short text, a number, or a point in time
 // (shown as a countdown, e.g. a timer's end). Values keep
@@ -115,7 +147,7 @@ function listGroups() {
       var names = Object.keys(properties);
       var sourceIcon = '';
       names.forEach(function(name) {
-        if (!sourceIcon && hasShape(properties[name] || [], 'icon')) sourceIcon = name;
+        if (!sourceIcon && hasPicture(properties[name] || [])) sourceIcon = name;
       });
       log(pluginName(plugin) + ' ' + source.category + '/' + (source.items || []).join(',') +
           ' refresh ' + source.suggestedRefreshIntervalSec + 's: ' + JSON.stringify(properties));
@@ -139,7 +171,8 @@ function listGroups() {
               category: source.category,
               item: item,
               property: name,
-              iconProperty: hasShape(shapes, 'icon') ? name : sourceIcon
+              iconProperty: hasPicture(shapes) ? name : sourceIcon,
+              subProperty: subPropertyFor(properties, name)
             })
           });
         });
@@ -181,10 +214,38 @@ function extendClayConfig(clayConfig) {
 function formatNumber(number) {
   var value = Number(number.value);
   if (!isFinite(value)) return '';
-  var text = (Math.abs(value) >= 100 || value === Math.round(value))
+  // One decimal at most, none from 1000 on (corners fit about 7 characters)
+  var text = (Math.abs(value) >= 1000 || value === Math.round(value))
     ? String(Math.round(value))
     : String(Math.round(value * 10) / 10);
   return text + (number.unit || '');
+}
+
+// Cuts `text` to at most `maxBytes` UTF-8 bytes (the watch's buffer size)
+// without splitting a character
+function clip(text, maxBytes) {
+  text = String(text || '');
+  var bytes = 0;
+  for (var i = 0; i < text.length; i++) {
+    var code = text.charCodeAt(i);
+    var size = code < 0x80 ? 1 : code < 0x800 ? 2 : (code >= 0xD800 && code <= 0xDBFF) ? 4 : 3;
+    if (bytes + size > maxBytes) return text.substring(0, i);
+    bytes += size;
+    if (size === 4) i++;  // surrogate pair
+  }
+  return text;
+}
+
+function textOf(payloads) {
+  if (!payloads) return '';
+  if (payloads.shortText && payloads.shortText.text) return payloads.shortText.text;
+  if (payloads.longText && payloads.longText.text) return payloads.longText.text;
+  return '';
+}
+
+function timestampOf(payloads) {
+  var value = payloads && payloads.timestamp ? Number(payloads.timestamp.value) : NaN;
+  return isFinite(value) && value > 0 ? Math.round(value) : 0;
 }
 
 function bytesOf(base64) {
@@ -196,6 +257,21 @@ function bytesOf(base64) {
 
 // --- Subscriptions --------------------------------------------------------
 
+// Color watches show the plugin's colored `image` when it has one; black &
+// white watches (and plugins without an image) use the monochrome `icon`,
+// which the watch draws in the theme's text color.
+function isColorWatch() {
+  var info = Pebble.getActiveWatchInfo && Pebble.getActiveWatchInfo();
+  var platform = info && info.platform;
+  return ['basalt', 'chalk', 'emery', 'gabbro'].indexOf(platform) !== -1;
+}
+
+function pictureOf(payloads) {
+  if (isColorWatch() && payloads.image) return { bitmap: payloads.image, color: true };
+  if (payloads.icon) return { bitmap: payloads.icon, color: false };
+  return null;
+}
+
 // Must match PLUGIN_ICON_SIZE in src/c/plugin.c
 function iconSize() {
   var info = Pebble.getActiveWatchInfo && Pebble.getActiveWatchInfo();
@@ -204,26 +280,43 @@ function iconSize() {
   return large ? 36 : 28;
 }
 
-// Sends only what changed since the last message for this slot.
-function sendSlot(slot, text, icon, endsAt) {
+// Watch buffer sizes (see PluginMeta in src/c/plugin.c), minus the 0 byte
+var TEXT_BYTES = 23;
+var SUB_BYTES = 31;
+
+// Sends only what changed since the last message for this slot. `value` is
+// { text, sub, endsAt, nextEndsAt, nextSub }; `icon` is { bitmap, color }
+// (see pictureOf), null for no icon, or undefined to leave the icon as is.
+function sendSlot(slot, value, icon) {
   var last = lastSent[slot] || {};
   var message = { 'PLUGIN_SLOT': slot };
   var changed = false;
-  endsAt = endsAt || 0;
+  var v = {
+    text: clip(value.text || '--', TEXT_BYTES),
+    sub: clip(value.sub, SUB_BYTES),
+    endsAt: value.endsAt || 0,
+    nextEndsAt: value.nextEndsAt || 0,
+    nextSub: clip(value.nextSub, SUB_BYTES)
+  };
+  var valueKey = JSON.stringify(v);
 
-  if (text !== last.text || endsAt !== last.endsAt) {
-    message.PLUGIN_TEXT = text;
-    message.PLUGIN_ENDS_AT = endsAt;
+  if (valueKey !== last.valueKey) {
+    message.PLUGIN_TEXT = v.text;
+    message.PLUGIN_SUB = v.sub;
+    message.PLUGIN_ENDS_AT = v.endsAt;
+    message.PLUGIN_NEXT_ENDS_AT = v.nextEndsAt;
+    message.PLUGIN_NEXT_SUB = v.nextSub;
     changed = true;
   }
 
-  var iconKey = icon ? icon.pixels + '/' + icon.palette : '';
+  var iconKey = icon ? (icon.color ? 'c/' : 'm/') + icon.bitmap.pixels + '/' + icon.bitmap.palette : '';
   if (icon !== undefined && iconKey !== last.iconKey) {
     if (icon) {
-      message.PLUGIN_ICON_WIDTH = icon.width;
-      message.PLUGIN_ICON_HEIGHT = icon.height;
-      message.PLUGIN_ICON_PALETTE = bytesOf(icon.palette);
-      message.PLUGIN_ICON_PIXELS = bytesOf(icon.pixels);
+      message.PLUGIN_ICON_WIDTH = icon.bitmap.width;
+      message.PLUGIN_ICON_HEIGHT = icon.bitmap.height;
+      message.PLUGIN_ICON_PALETTE = bytesOf(icon.bitmap.palette);
+      message.PLUGIN_ICON_PIXELS = bytesOf(icon.bitmap.pixels);
+      message.PLUGIN_ICON_COLOR = icon.color ? 1 : 0;
     } else {
       message.PLUGIN_ICON_WIDTH = 0;
     }
@@ -232,8 +325,7 @@ function sendSlot(slot, text, icon, endsAt) {
 
   if (!changed) return;
   lastSent[slot] = {
-    text: text,
-    endsAt: endsAt,
+    valueKey: valueKey,
     iconKey: icon !== undefined ? iconKey : last.iconKey
   };
   // If the message is lost, forget what was "sent" so the next update (even
@@ -241,27 +333,55 @@ function sendSlot(slot, text, icon, endsAt) {
   sendFn('plugin_' + slot, message, function() { lastSent[slot] = {}; });
 }
 
+function textValue(text) {
+  return { text: text };
+}
+
+// A point in time (a timer's end, an event's start): the watch counts down to
+// it on its own, so the corner stays exact between plugin refreshes. Of a
+// list (calendar events) the next two upcoming entries are sent, so the
+// watch can move on to the second one when the first is reached.
+function countdownValue(spec, instances) {
+  var first = (instances[0] && instances[0].properties) || {};
+  var paused = first.paused && first.paused.boolean && first.paused.boolean.value;
+  if (paused) {
+    return { text: 'Paused', sub: textOf(first[spec.subProperty]) };
+  }
+
+  var now = Date.now() / 1000;
+  var entries = instances.map(function(instance) {
+    var properties = instance.properties || {};
+    return { at: timestampOf(properties[spec.property]), sub: textOf(properties[spec.subProperty]) };
+  }).filter(function(entry) { return entry.at > 0; });
+  var upcoming = entries.filter(function(entry) { return entry.at > now; });
+  upcoming.sort(function(a, b) { return a.at - b.at; });
+  // Nothing ahead (e.g. a finished timer): show the first entry as reached
+  if (upcoming.length === 0) upcoming = entries.slice(0, 1);
+  if (upcoming.length === 0) return textValue('--');
+
+  return {
+    text: '--',
+    sub: upcoming[0].sub,
+    endsAt: upcoming[0].at,
+    nextEndsAt: upcoming[1] ? upcoming[1].at : 0,
+    nextSub: upcoming[1] ? upcoming[1].sub : ''
+  };
+}
+
 function onData(slot, spec, envelope) {
-  var instance = envelope && envelope.instances && envelope.instances[0];
-  var properties = (instance && instance.properties) || {};
+  var instances = (envelope && envelope.instances) || [];
+  var properties = (instances[0] && instances[0].properties) || {};
   var payloads = properties[spec.property] || {};
+  var iconPayloads = spec.iconProperty ? (properties[spec.iconProperty] || {}) : {};
+  var icon = pictureOf(iconPayloads);
+
   var number = payloads.numericValue;
   var text = (payloads.shortText && payloads.shortText.text) || (number ? formatNumber(number) : '');
-  var iconPayloads = spec.iconProperty ? (properties[spec.iconProperty] || {}) : {};
-  var icon = iconPayloads.icon || null;
-
-  // A point in time: the watch counts down to it on its own, so the corner
-  // stays exact between plugin refreshes. A paused timer shows "Paused".
-  var endsAt = 0;
-  if (!text && payloads.timestamp && isFinite(Number(payloads.timestamp.value))) {
-    var paused = properties.paused && properties.paused.boolean && properties.paused.boolean.value;
-    if (paused) {
-      text = 'Paused';
-    } else {
-      endsAt = Math.round(Number(payloads.timestamp.value));
-    }
+  if (!text && payloads.timestamp) {
+    sendSlot(slot, countdownValue(spec, instances), icon);
+  } else {
+    sendSlot(slot, { text: text, sub: textOf(properties[spec.subProperty]) }, icon);
   }
-  sendSlot(slot, text || '--', icon, endsAt);
 }
 
 function onError(slot, spec, err) {
@@ -269,11 +389,11 @@ function onError(slot, spec, err) {
   log(spec.category + '/' + spec.item + '/' + spec.property + ': ' + code);
   // Transient errors keep the last value on the watch.
   if (code === 'PERMISSION_DENIED') {
-    sendSlot(slot, 'Allow?', null);
+    sendSlot(slot, textValue('Allow?'), null);
   } else if (code === 'AUTH_REQUIRED') {
-    sendSlot(slot, 'Login', null);
+    sendSlot(slot, textValue('Login'), null);
   } else if (code === 'PLUGIN_UNAVAILABLE' || code === 'INVALID_REQUEST') {
-    sendSlot(slot, '--', null);
+    sendSlot(slot, textValue('--'), null);
   }
 }
 
@@ -293,18 +413,23 @@ function declaredProperties(spec) {
 
 function subscribeSlot(slot, spec) {
   var properties = [spec.property];
-  if (spec.iconProperty && spec.iconProperty !== spec.property) properties.push(spec.iconProperty);
-  // Timers: a countdown also needs to know when it is paused
+  [spec.iconProperty, spec.subProperty].forEach(function(name) {
+    if (name && properties.indexOf(name) === -1) properties.push(name);
+  });
+  // Countdowns: a list (calendar events) needs the next few entries, and a
+  // timer needs to know when it is paused
   var declared = declaredProperties(spec);
-  if (hasShape(declared[spec.property] || [], 'timestamp') && hasShape(declared.paused || [], 'boolean') &&
-      properties.indexOf('paused') === -1) {
+  var isCountdown = hasShape(declared[spec.property] || [], 'timestamp') &&
+                    !hasShape(declared[spec.property] || [], 'shortText') &&
+                    !hasShape(declared[spec.property] || [], 'numericValue');
+  if (isCountdown && hasShape(declared.paused || [], 'boolean') && properties.indexOf('paused') === -1) {
     properties.push('paused');
   }
   var request = {
     category: spec.category,
     item: spec.item,
     properties: properties,
-    limit: 1,
+    limit: isCountdown ? 5 : 1,
     onData: function(envelope) { onData(slot, spec, envelope); },
     onError: function(err) { onError(slot, spec, err); }
   };
@@ -315,7 +440,7 @@ function subscribeSlot(slot, spec) {
     log('Slot ' + slot + ' subscribed to ' + spec.category + '/' + spec.item + '/' + spec.property);
   } catch (e) {
     log('Slot ' + slot + ' subscribe failed: ' + e.message);
-    sendSlot(slot, '--', null);
+    sendSlot(slot, textValue('--'), null);
   }
 }
 
@@ -339,7 +464,7 @@ function start(layouts, send) {
     if (spec) {
       subscribeSlot(slot, spec);
     } else {
-      sendSlot(slot, '--', null);
+      sendSlot(slot, textValue('--'), null);
     }
   }
 }

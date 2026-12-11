@@ -101,10 +101,14 @@
       "PLUGIN_SLOT",
       "PLUGIN_TEXT",
       "PLUGIN_ENDS_AT",
+      "PLUGIN_SUB",
+      "PLUGIN_NEXT_ENDS_AT",
+      "PLUGIN_NEXT_SUB",
       "PLUGIN_ICON_WIDTH",
       "PLUGIN_ICON_HEIGHT",
       "PLUGIN_ICON_PALETTE",
-      "PLUGIN_ICON_PIXELS"
+      "PLUGIN_ICON_PIXELS",
+      "PLUGIN_ICON_COLOR"
     ],
     "resources": {
       "media": []
