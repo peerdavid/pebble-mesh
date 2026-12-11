@@ -8,6 +8,7 @@ Pebble Mesh is an open-source, retro-digital watch face designed for maximum cla
 
 ## FEATURES
 - Bold Time Display: Large, easy-to-read
+- Plugins: Not only some predefined complications, but also Pebbles plugin system
 - Custom colors: Select custom colors for dark and light theme
 - Configurable Infos: Weather, temperature + location, step count, battery level, date, heart rate, data fetched from a custom url or a value from any installed Pebble plugin (phone app 2.0+).
 - Minute Animation: Watch for a subtle, satisfying line animation every time the minute changes!
