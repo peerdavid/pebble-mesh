@@ -12,7 +12,8 @@
 //   it updates itself every minute instead of PLUGIN_TEXT
 // - PLUGIN_AT: epoch seconds, 0 = none; the moment PLUGIN_TEXT refers to
 //   (e.g. "08:00" of an event's start). When it is not today, the watch puts
-//   the day in front of the text ("Mon 08:00")
+//   the day in front of the text ("Mon 08:00"); a clock time ("H:MM" or
+//   "HH:MM") is shown in the watch's 12h/24h style ("8:00a" in 12h)
 // - PLUGIN_NEXT_ENDS_AT / PLUGIN_NEXT_SUB: the entry after that (e.g. the
 //   next calendar event), which the watch switches to on its own once the
 //   first one is reached
