@@ -36,11 +36,16 @@ void draw_steps_info(InfoLayer* info_layer) {
   GRect icon_frame;
   GRect text_frame;
 
-  int y_pos = bounds.size.h / 4 + 1;
+  // Centers icon + text in the corner (measured in the emulators)
+#if defined(PBL_LARGE_DISPLAY)
+  int y_pos = bounds.size.h / 4 + 4;
+#else
+  int y_pos = bounds.size.h / 4 + 2;
+#endif
   int x_pos = bounds.size.w / 2 - STEP_ICON_SIZE / 2;
   icon_frame = GRect(x_pos, y_pos-STEP_ICON_SIZE / 2 + 1, STEP_ICON_SIZE, STEP_ICON_SIZE);
 #if defined(PBL_LARGE_DISPLAY)
-  text_frame = GRect(0, y_pos+10, bounds.size.w, 32);
+  text_frame = GRect(0, y_pos+7, bounds.size.w, 32);  // same gap as the battery
 #else
   text_frame = GRect(0, y_pos+6, bounds.size.w, 28);
 #endif

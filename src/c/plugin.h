@@ -15,9 +15,15 @@ void plugin_load_from_storage(void);
 // and the info layers need to be rebuilt.
 bool plugin_handle_message(DictionaryIterator *iterator);
 
-// Recomputes the countdowns (values given as an end time). Call once a
-// minute; returns true when a corner's text changed.
-bool plugin_update_countdowns(void);
+typedef enum {
+  PLUGIN_UNCHANGED,
+  PLUGIN_REDRAW,   // a corner's text changed
+  PLUGIN_REBUILD,  // a corner moved on to its next entry: rebuild its layout
+} PluginChange;
+
+// Recomputes the countdowns (values given as an end time) and the days in
+// front of values for another day. Call once a minute.
+PluginChange plugin_update_countdowns(void);
 
 void draw_plugin_info(InfoLayer *info_layer);
 

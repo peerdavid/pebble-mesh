@@ -27,7 +27,7 @@ void draw_custom_url_info(InfoLayer* info_layer) {
   GColor text_color = s_custom_data_stale ? PBL_IF_COLOR_ELSE(stale_color, get_text_color()) : get_text_color();
 
   bool two_lines = (s_custom_line2[0] != '\0');
-  int y_center = bounds.size.h / 2 - 10;
+  int y_center = bounds.size.h / 2 - TWO_LINE_CENTER_OFFSET;
 
   if (two_lines) {
     // Line 1 - bigger font (matches temperature line)
@@ -67,16 +67,28 @@ void draw_custom_url_info(InfoLayer* info_layer) {
     layer_add_child(layer, text_layer_get_layer(info_layer->text_layer2));
 
   } else {
-    // Single line - same large font as line 1 of the two-line layout
-    info_layer->text_layer1 = text_layer_create(GRect(0, 0, bounds.size.w, bounds.size.h));
+    // Single line - same large font as line 1 of the two-line layout,
+    // vertically centered like a plugin value without a sub text. A text
+    // that wraps moves up by half of its extra lines to stay centered.
+#if defined(PBL_LARGE_DISPLAY)
+    GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
+    int top = bounds.size.h / 2 - 20;
+#else
+    GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
+    int top = bounds.size.h / 2 - 17;
+#endif
+    GSize one_line = graphics_text_layout_get_content_size(
+        "0", font, GRect(0, 0, bounds.size.w, 1000), GTextOverflowModeWordWrap, GTextAlignmentCenter);
+    GSize all_lines = graphics_text_layout_get_content_size(
+        s_custom_line1, font, GRect(0, 0, bounds.size.w, 1000), GTextOverflowModeWordWrap,
+        GTextAlignmentCenter);
+    if (all_lines.h > one_line.h) top -= (all_lines.h - one_line.h) / 2;
+    if (top < 0) top = 0;
+    info_layer->text_layer1 = text_layer_create(GRect(0, top, bounds.size.w, bounds.size.h - top));
     text_layer_set_background_color(info_layer->text_layer1, GColorClear);
     text_layer_set_text_color(info_layer->text_layer1, text_color);
     text_layer_set_text(info_layer->text_layer1, s_custom_line1);
-#if defined(PBL_LARGE_DISPLAY)
-    text_layer_set_font(info_layer->text_layer1, fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD));
-#else
-    text_layer_set_font(info_layer->text_layer1, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
-#endif
+    text_layer_set_font(info_layer->text_layer1, font);
     text_layer_set_text_alignment(info_layer->text_layer1, GTextAlignmentCenter);
     text_layer_set_overflow_mode(info_layer->text_layer1, GTextOverflowModeWordWrap);
     layer_add_child(layer, text_layer_get_layer(info_layer->text_layer1));

@@ -19,10 +19,11 @@ void draw_battery_info(InfoLayer* info_layer) {
 
   int x_pos = bounds.size.w / 2 - BATTERY_ICON_SIZE / 2;
   int y_pos = bounds.size.h / 2 - BATTERY_ICON_SIZE / 2;
-  int y_offset = 0;
+  // Centers icon + text in the corner (measured in the emulators)
+  int y_offset = -1;
   
 #if defined(PBL_LARGE_DISPLAY)
-  y_offset = 3;
+  y_offset = 1;
 #endif
 
   // Battery icon incl. level (drawn in code, see icons.c)
@@ -32,9 +33,9 @@ void draw_battery_info(InfoLayer* info_layer) {
 
   // Battery percentage text
 #if defined(PBL_LARGE_DISPLAY)
-  GRect text_frame = GRect(0, y_pos + 16, bounds.size.w, 28);
+  GRect text_frame = GRect(0, y_pos + 18, bounds.size.w, 28);
 #else
-  GRect text_frame = GRect(0, y_pos + 12, bounds.size.w, 24);
+  GRect text_frame = GRect(0, y_pos + 13, bounds.size.w, 24);
 #endif
   info_layer->text_layer1 = text_layer_create(text_frame);
   text_layer_set_background_color(info_layer->text_layer1, GColorClear);

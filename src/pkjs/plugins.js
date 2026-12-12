@@ -10,6 +10,9 @@
 //   title, stock name, timer phase, ...); empty = single line
 // - PLUGIN_ENDS_AT: epoch seconds, 0 = none; the watch then shows a countdown
 //   it updates itself every minute instead of PLUGIN_TEXT
+// - PLUGIN_AT: epoch seconds, 0 = none; the moment PLUGIN_TEXT refers to
+//   (e.g. "08:00" of an event's start). When it is not today, the watch puts
+//   the day in front of the text ("Mon 08:00")
 // - PLUGIN_NEXT_ENDS_AT / PLUGIN_NEXT_SUB: the entry after that (e.g. the
 //   next calendar event), which the watch switches to on its own once the
 //   first one is reached
@@ -282,10 +285,10 @@ function iconSize() {
 
 // Watch buffer sizes (see PluginMeta in src/c/plugin.c), minus the 0 byte
 var TEXT_BYTES = 23;
-var SUB_BYTES = 31;
+var SUB_BYTES = 47;
 
 // Sends only what changed since the last message for this slot. `value` is
-// { text, sub, endsAt, nextEndsAt, nextSub }; `icon` is { bitmap, color }
+// { text, sub, at, endsAt, nextEndsAt, nextSub }; `icon` is { bitmap, color }
 // (see pictureOf), null for no icon, or undefined to leave the icon as is.
 function sendSlot(slot, value, icon) {
   var last = lastSent[slot] || {};
@@ -294,6 +297,7 @@ function sendSlot(slot, value, icon) {
   var v = {
     text: clip(value.text || '--', TEXT_BYTES),
     sub: clip(value.sub, SUB_BYTES),
+    at: value.at || 0,
     endsAt: value.endsAt || 0,
     nextEndsAt: value.nextEndsAt || 0,
     nextSub: clip(value.nextSub, SUB_BYTES)
@@ -303,6 +307,7 @@ function sendSlot(slot, value, icon) {
   if (valueKey !== last.valueKey) {
     message.PLUGIN_TEXT = v.text;
     message.PLUGIN_SUB = v.sub;
+    message.PLUGIN_AT = v.at;
     message.PLUGIN_ENDS_AT = v.endsAt;
     message.PLUGIN_NEXT_ENDS_AT = v.nextEndsAt;
     message.PLUGIN_NEXT_SUB = v.nextSub;
@@ -380,7 +385,13 @@ function onData(slot, spec, envelope) {
   if (!text && payloads.timestamp) {
     sendSlot(slot, countdownValue(spec, instances), icon);
   } else {
-    sendSlot(slot, { text: text, sub: textOf(properties[spec.subProperty]) }, icon);
+    // A text that is also a point in time (a calendar event's start as
+    // "08:00"): the watch adds the day when it is not today
+    sendSlot(slot, {
+      text: text,
+      sub: textOf(properties[spec.subProperty]),
+      at: payloads.shortText ? timestampOf(payloads) : 0
+    }, icon);
   }
 }
 

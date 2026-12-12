@@ -99,6 +99,16 @@ typedef enum {
   INFO_TYPE_PLUGIN = 10  // value pushed by a phone plugin, see plugin.c
 } InfoType;
 
+// Corners with a value above a smaller line (temperature + location, custom
+// URL, plugin value + title): the frames are placed around
+// bounds.size.h / 2 - this, which puts the two lines' center on the corner's
+// center like the icon corners (measured in the emulators)
+#if defined(PBL_LARGE_DISPLAY)
+  #define TWO_LINE_CENTER_OFFSET 13
+#else
+  #define TWO_LINE_CENTER_OFFSET 10
+#endif
+
 // Current layer assignments (can be changed dynamically)
 extern InfoType s_layer_assignments[NUM_INFO_LAYERS];
 

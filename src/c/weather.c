@@ -24,6 +24,9 @@ void draw_weather_info(InfoLayer* info_layer) {
   Layer* layer = info_layer->layer;
   GRect bounds = layer_get_bounds(layer);
   int y_pos = bounds.size.h / 2 - WEATHER_ICON_SIZE / 2;
+#if defined(PBL_LARGE_DISPLAY)
+  y_pos -= 1;  // optically centered: an icon looks low when exactly centered
+#endif
   int x_pos = (bounds.size.w / 2) - WEATHER_ICON_SIZE / 2;
 
   // Weather icon layer (drawn in code, see icons.c)
@@ -37,7 +40,7 @@ void draw_weather_info(InfoLayer* info_layer) {
 void draw_temperature_info(InfoLayer* info_layer) {
   GRect bounds = info_layer->bounds;
   Layer* layer = info_layer->layer;
-  int y_center = bounds.size.h / 2 - 10;
+  int y_center = bounds.size.h / 2 - TWO_LINE_CENTER_OFFSET;
   
   // Create temperature text layer
 #if defined(PBL_LARGE_DISPLAY)

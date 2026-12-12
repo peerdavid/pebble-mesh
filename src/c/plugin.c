@@ -1,5 +1,11 @@
 #include "plugin.h"
 
+#if defined(PBL_LARGE_DISPLAY)
+  #define PBL_IF_LARGE_DISPLAY_ELSE(if_true, if_false) (if_true)
+#else
+  #define PBL_IF_LARGE_DISPLAY_ELSE(if_true, if_false) (if_false)
+#endif
+
 #ifndef MIN
   #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #endif
@@ -33,14 +39,16 @@
 // Buffer sizes must match TEXT_BYTES / SUB_BYTES in src/pkjs/plugins.js
 typedef struct {
   char text[24];      // shown as is, unless `ends_at` is set
-  char sub[32];       // second, smaller line when there is no icon; "" = none
+  char sub[48];       // second, smaller line when there is no icon; "" = none
   int32_t ends_at;    // epoch seconds (UTC), 0 = none; shown as a countdown
   int32_t next_ends_at;  // the entry after that (e.g. the next event), 0 = none
-  char next_sub[32];
+  char next_sub[48];
   uint8_t icon_w;     // 0 = no icon
   uint8_t icon_h;
   uint8_t icon_color; // 1 = colored image, keep its colors; 0 = monochrome icon
   uint8_t reserved;
+  int32_t at;         // epoch seconds the `text` refers to (e.g. an event's
+                      // start), 0 = none; adds the day when it isn't today
 } PluginMeta;
 
 typedef struct {
@@ -64,6 +72,29 @@ static void init_slot(PluginSlot *slot) {
   snprintf(slot->meta.text, sizeof(slot->meta.text), "--");
 }
 
+// The day in front of a value that refers to a later day than today: the
+// weekday within the next six days ("Mon 08:00"), else the date alone
+// ("Dec 21"). Returns false (and leaves `buffer` alone) for today and for the
+// past, e.g. an event that has already started.
+static bool format_other_day(time_t at, const char *text, char *buffer, size_t size) {
+  time_t now = time(NULL);
+  if (at <= now) return false;
+  struct tm today = *localtime(&now);
+  struct tm day = *localtime(&at);
+  if (day.tm_year == today.tm_year && day.tm_yday == today.tm_yday) return false;
+  char prefix[12];
+  if (at - now < 6 * 24 * 60 * 60) {
+    strftime(prefix, sizeof(prefix), "%a ", &day);
+    size_t len = strlen(prefix) < size ? strlen(prefix) : size - 1;
+    memcpy(buffer, prefix, len);
+    strncpy(buffer + len, text, size - len - 1);
+    buffer[size - 1] = '\0';
+  } else {
+    strftime(buffer, size, "%b %d", &day);
+  }
+  return true;
+}
+
 // Fills `display` from the meta. Returns true when it changed.
 static bool update_display(PluginSlot *slot) {
   char buffer[sizeof(slot->display)];
@@ -78,7 +109,8 @@ static bool update_display(PluginSlot *slot) {
     } else {
       snprintf(buffer, sizeof(buffer), "%dd", (int)(minutes / (24 * 60)));
     }
-  } else {
+  } else if (slot->meta.at <= 0 ||
+             !format_other_day(slot->meta.at, slot->meta.text, buffer, sizeof(buffer))) {
     snprintf(buffer, sizeof(buffer), "%s", slot->meta.text);
   }
   if (strcmp(buffer, slot->display) == 0) return false;
@@ -103,14 +135,15 @@ static bool advance_to_next(int index) {
   return true;
 }
 
-bool plugin_update_countdowns(void) {
-  bool changed = false;
+PluginChange plugin_update_countdowns(void) {
+  PluginChange change = PLUGIN_UNCHANGED;
   for (int i = 0; i < NUM_INFO_LAYERS; i++) {
-    if (s_slots[i].meta.ends_at <= 0) continue;
-    if (advance_to_next(i)) changed = true;
-    if (update_display(&s_slots[i])) changed = true;
+    if (s_slots[i].meta.ends_at <= 0 && s_slots[i].meta.at <= 0) continue;
+    // The next entry's sub text may need another number of lines
+    if (advance_to_next(i)) change = PLUGIN_REBUILD;
+    if (update_display(&s_slots[i]) && change == PLUGIN_UNCHANGED) change = PLUGIN_REDRAW;
   }
-  return changed;
+  return change;
 }
 
 static bool has_icon(const PluginSlot *slot) {
@@ -257,6 +290,12 @@ bool plugin_handle_message(DictionaryIterator *iterator) {
     changed = true;
   }
 
+  Tuple *at_tuple = dict_find(iterator, MESSAGE_KEY_PLUGIN_AT);
+  if (at_tuple) {
+    slot->meta.at = at_tuple->value->int32 > 0 ? at_tuple->value->int32 : 0;
+    changed = true;
+  }
+
   Tuple *ends_at_tuple = dict_find(iterator, MESSAGE_KEY_PLUGIN_ENDS_AT);
   if (ends_at_tuple) {
     slot->meta.ends_at = ends_at_tuple->value->int32 > 0 ? ends_at_tuple->value->int32 : 0;
@@ -304,8 +343,9 @@ bool plugin_handle_message(DictionaryIterator *iterator) {
     advance_to_next(index);  // the phone may send an entry that just started
     save_meta(index);
     update_display(slot);
-    APP_LOG(APP_LOG_LEVEL_DEBUG, "Plugin slot %d: '%s' / '%s' ends %d next %d icon %dx%d", index,
-            slot->display, slot->meta.sub, (int)slot->meta.ends_at, (int)slot->meta.next_ends_at,
+    APP_LOG(APP_LOG_LEVEL_DEBUG, "Plugin slot %d: '%s' / '%s' at %d ends %d next %d icon %dx%d",
+            index, slot->display, slot->meta.sub, (int)slot->meta.at, (int)slot->meta.ends_at,
+            (int)slot->meta.next_ends_at,
             slot->meta.icon_w, slot->meta.icon_h);
   }
   return changed;
@@ -363,6 +403,55 @@ static void plugin_layer_update_proc(Layer *layer, GContext *ctx) {
   }
 }
 
+// --- Layout ------------------------------------------------------------------
+
+// Where the glyphs of a Gothic font sit in a text frame: empty space above
+// the capitals, the capitals' height and the distance between two lines.
+typedef struct {
+  const char *key;
+  int8_t top;
+  int8_t cap;
+  int8_t line;
+} FontMetrics;
+
+static const FontMetrics s_font_metrics[] = {
+  { FONT_KEY_GOTHIC_14,      4, 10, 14 },
+  { FONT_KEY_GOTHIC_14_BOLD, 4, 10, 14 },
+  { FONT_KEY_GOTHIC_18,      6, 12, 18 },
+  { FONT_KEY_GOTHIC_18_BOLD, 6, 12, 18 },
+  { FONT_KEY_GOTHIC_24_BOLD, 8, 16, 24 },
+  { FONT_KEY_GOTHIC_28_BOLD, 10, 19, 28 },
+};
+
+static const FontMetrics *font_metrics(const char *key) {
+  for (unsigned i = 0; i < ARRAY_LENGTH(s_font_metrics); i++) {
+    if (strcmp(s_font_metrics[i].key, key) == 0) return &s_font_metrics[i];
+  }
+  return &s_font_metrics[0];
+}
+
+static const char *smaller_bold_font(const char *key) {
+  if (strcmp(key, FONT_KEY_GOTHIC_28_BOLD) == 0) return FONT_KEY_GOTHIC_24_BOLD;
+  if (strcmp(key, FONT_KEY_GOTHIC_24_BOLD) == 0) return FONT_KEY_GOTHIC_18_BOLD;
+  return FONT_KEY_GOTHIC_14_BOLD;
+}
+
+// Space between the value's capitals and the first sub line's capitals' top
+#define PLUGIN_SUB_GAP 3
+
+// How many lines `text` takes when wrapped at `width` (0 for no text)
+static int text_lines(const char *text, const char *font_key, int width) {
+  if (!text[0]) return 0;
+  GFont font = fonts_get_system_font(font_key);
+  GSize one = graphics_text_layout_get_content_size(text, font, GRect(0, 0, 1000, 100),
+                                                    GTextOverflowModeWordWrap, GTextAlignmentCenter);
+  if (one.w <= width) return 1;
+  GSize wrapped = graphics_text_layout_get_content_size(text, font, GRect(0, 0, width, 1000),
+                                                        GTextOverflowModeWordWrap, GTextAlignmentCenter);
+  int line = font_metrics(font_key)->line;
+  return (wrapped.h + line / 2) / line;
+}
+
 void draw_plugin_info(InfoLayer *info_layer) {
   GRect bounds = info_layer->bounds;
   Layer *layer = info_layer->layer;
@@ -377,71 +466,96 @@ void draw_plugin_info(InfoLayer *info_layer) {
   // Value: below the icon like the other complications. Without an icon it
   // is bigger, with the sub text below it in the layout of the temperature +
   // location corner (two lines also when only the next entry has a sub text,
-  // so the watch can switch to it without rebuilding the layers).
-  GRect text_frame;
-  GFont font;
+  // so the watch can switch to it without rebuilding the layers). A sub text
+  // too long for one line wraps onto a second one; the value then takes the
+  // next smaller font to make room, and both are centered together.
+  int w = bounds.size.w;
   bool two_lines = !has_icon(slot) && (slot->meta.sub[0] != '\0' || slot->meta.next_sub[0] != '\0');
-  int y_center = bounds.size.h / 2 - 10;
-  if (has_icon(slot)) {
-#if defined(PBL_LARGE_DISPLAY)
-    text_frame = GRect(0, PLUGIN_TEXT_TOP, bounds.size.w, 28);
-    font = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
-#else
-    text_frame = GRect(0, PLUGIN_TEXT_TOP, bounds.size.w, 24);
-    font = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+  int y_center = bounds.size.h / 2 - TWO_LINE_CENTER_OFFSET;
+
+  GRect sub_frame = GRect(0, 0, w, 0);
+#if defined(PBL_ROUND)
+  // The bezel hides the outer end of the corner: a narrower sub text wraps
+  // or ends in "..." before it gets there. Narrowed on both sides, so it stays
+  // centered below the value (the bezel may still cut it off a little).
+  sub_frame.origin.x += 6;
+  sub_frame.size.w -= 12;
 #endif
+#if defined(PBL_LARGE_DISPLAY)
+  const char *sub_font_key = FONT_KEY_GOTHIC_18;
+#else
+  const char *sub_font_key = FONT_KEY_GOTHIC_14;
+#endif
+  int sub_lines = two_lines ? text_lines(slot->meta.sub, sub_font_key, sub_frame.size.w) : 0;
+#if defined(PBL_LARGE_DISPLAY)
+  // More than two lines in Gothic 18: Gothic 14 fits more words
+  if (sub_lines > 2) {
+    sub_font_key = FONT_KEY_GOTHIC_14;
+    sub_lines = text_lines(slot->meta.sub, sub_font_key, sub_frame.size.w);
+  }
+#endif
+  bool wrapped = sub_lines > 1;
+
+  const char *font_key;
+  GRect text_frame;
+  if (has_icon(slot)) {
+    font_key = PBL_IF_LARGE_DISPLAY_ELSE(FONT_KEY_GOTHIC_24_BOLD, FONT_KEY_GOTHIC_18_BOLD);
+    text_frame = GRect(0, PLUGIN_TEXT_TOP, w, PBL_IF_LARGE_DISPLAY_ELSE(28, 24));
+  } else if (wrapped) {
+    font_key = PBL_IF_LARGE_DISPLAY_ELSE(FONT_KEY_GOTHIC_24_BOLD, FONT_KEY_GOTHIC_18_BOLD);
+    text_frame = GRect(0, 0, w, 0);  // placed below, with the sub text
+  } else if (two_lines) {
+    font_key = PBL_IF_LARGE_DISPLAY_ELSE(FONT_KEY_GOTHIC_28_BOLD, FONT_KEY_GOTHIC_24_BOLD);
+    text_frame = GRect(0, PBL_IF_LARGE_DISPLAY_ELSE(y_center - 16, y_center - 14), w,
+                       PBL_IF_LARGE_DISPLAY_ELSE(28, 24));
+  } else {
+    font_key = PBL_IF_LARGE_DISPLAY_ELSE(FONT_KEY_GOTHIC_28_BOLD, FONT_KEY_GOTHIC_24_BOLD);
+    text_frame = GRect(0, PBL_IF_LARGE_DISPLAY_ELSE(bounds.size.h / 2 - 20, bounds.size.h / 2 - 17), w,
+                       PBL_IF_LARGE_DISPLAY_ELSE(34, 30));
+  }
+
+  // A longer value ("Mon 08:00") gets the next smaller font before it has to
+  // be cut off. The day only ever goes away without a new message (at
+  // midnight), so the font chosen here keeps fitting until the next rebuild.
+  GSize text_size = graphics_text_layout_get_content_size(
+      slot->display, fonts_get_system_font(font_key), GRect(0, 0, 400, 40),
+      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter);
+  if (text_size.w > w) {
+    font_key = smaller_bold_font(font_key);
+    text_frame.origin.y += 3;  // keep it about where the larger font sat
+  }
+
+  if (wrapped) {
+    // Value and the two sub lines as one block, centered in the corner. The
+    // frames start above the glyphs by the font's empty top space.
+    const FontMetrics *value = font_metrics(font_key);
+    const FontMetrics *sub = font_metrics(sub_font_key);
+    int block = value->cap + PLUGIN_SUB_GAP + sub->line + sub->cap;
+    int top = (bounds.size.h - block) / 2;
+    text_frame = GRect(0, top - value->top, w, value->top + value->cap + 8);
+    sub_frame.origin.y = top + value->cap + PLUGIN_SUB_GAP - sub->top;
+    sub_frame.size.h = sub->top + sub->line + sub->cap + 6;  // room for descenders
   } else if (two_lines) {
 #if defined(PBL_LARGE_DISPLAY)
-    text_frame = GRect(0, y_center - 16, bounds.size.w, 28);
-    font = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
+    sub_frame.origin.y = y_center + 12;
+    sub_frame.size.h = 24;
 #else
-    text_frame = GRect(0, y_center - 14, bounds.size.w, 24);
-    font = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
-#endif
-  } else {
-#if defined(PBL_LARGE_DISPLAY)
-    text_frame = GRect(0, bounds.size.h / 2 - 20, bounds.size.w, 34);
-    font = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
-#else
-    text_frame = GRect(0, bounds.size.h / 2 - 17, bounds.size.w, 30);
-    font = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
+    sub_frame.origin.y = y_center + 8;
+    sub_frame.size.h = 18;
 #endif
   }
+
   info_layer->text_layer1 = text_layer_create(text_frame);
   text_layer_set_background_color(info_layer->text_layer1, GColorClear);
   text_layer_set_text_color(info_layer->text_layer1, get_text_color());
   text_layer_set_text(info_layer->text_layer1, slot->display);
-  text_layer_set_font(info_layer->text_layer1, font);
+  text_layer_set_font(info_layer->text_layer1, fonts_get_system_font(font_key));
   text_layer_set_text_alignment(info_layer->text_layer1, GTextAlignmentCenter);
   text_layer_set_overflow_mode(info_layer->text_layer1, GTextOverflowModeTrailingEllipsis);
 
   if (two_lines) {
-#if defined(PBL_LARGE_DISPLAY)
-    // Gothic 18 like the location below the temperature; a longer text (e.g.
-    // a company name) gets Gothic 14 before it has to be cut off
-    GFont sub_font = fonts_get_system_font(FONT_KEY_GOTHIC_18);
-    GSize sub_size = graphics_text_layout_get_content_size(
-        slot->meta.sub, sub_font, GRect(0, 0, 400, 24), GTextOverflowModeTrailingEllipsis,
-        GTextAlignmentCenter);
-    bool small_sub = sub_size.w > bounds.size.w;
-    if (small_sub) sub_font = fonts_get_system_font(FONT_KEY_GOTHIC_14);
-    info_layer->text_layer2 = text_layer_create(GRect(0, y_center + (small_sub ? 15 : 12), bounds.size.w, 24));
-    text_layer_set_font(info_layer->text_layer2, sub_font);
-#else
-    info_layer->text_layer2 = text_layer_create(GRect(0, y_center + 8, bounds.size.w, 18));
-    text_layer_set_font(info_layer->text_layer2, fonts_get_system_font(FONT_KEY_GOTHIC_14));
-#endif
-#if defined(PBL_ROUND)
-    // The bezel hides the outer end of the corner: keep a long line out of it
-    // so it ends in "..." instead of being cut off
-    {
-      bool right = info_layer->position == LAYER_UPPER_RIGHT || info_layer->position == LAYER_LOWER_RIGHT;
-      GRect frame = layer_get_frame(text_layer_get_layer(info_layer->text_layer2));
-      frame.size.w -= 12;
-      if (!right) frame.origin.x += 12;
-      layer_set_frame(text_layer_get_layer(info_layer->text_layer2), frame);
-    }
-#endif
+    info_layer->text_layer2 = text_layer_create(sub_frame);
+    text_layer_set_font(info_layer->text_layer2, fonts_get_system_font(sub_font_key));
     text_layer_set_background_color(info_layer->text_layer2, GColorClear);
     text_layer_set_text_color(info_layer->text_layer2, get_text_color());
     text_layer_set_text(info_layer->text_layer2, slot->meta.sub);

@@ -470,8 +470,12 @@ static void update_time() {
   update_step_count();
   update_heart_rate();
   update_day();
-  bool plugins_changed = plugin_update_countdowns();
-  mark_time_dependent_info_layers_dirty(plugins_changed);
+  PluginChange plugins_change = plugin_update_countdowns();
+  if (plugins_change == PLUGIN_REBUILD) {
+    update_all_info_layers();
+  } else {
+    mark_time_dependent_info_layers_dirty(plugins_change == PLUGIN_REDRAW);
+  }
 }
 
 // --- Battery Handler ---
