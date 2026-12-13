@@ -55,8 +55,8 @@ static const IconShape s_sunny_25[] = {
   { K_LINE, G_RAYS, 2, 2, s_sunny_25_8 },
 };
 
-static const GPoint s_moon_25_0[] = { {1, 8}, {9, 0}, {16, 0}, {19, 3}, {14, 3}, {11, 6}, {11, 13}, {16, 18}, {24, 18}, {18, 25}, {9, 25}, {1, 17} };
-static const GPoint s_moon_25_1[] = { {18, 8}, {18, 6}, {20, 4}, {22, 4}, {24, 6}, {24, 8}, {22, 10}, {20, 10} };
+static const GPoint s_moon_25_0[] = { {3, 9}, {10, 3}, {15, 3}, {18, 5}, {14, 5}, {11, 7}, {11, 13}, {15, 17}, {22, 17}, {17, 23}, {10, 23}, {3, 16} };
+static const GPoint s_moon_25_1[] = { {17, 9}, {17, 7}, {19, 6}, {20, 6}, {22, 7}, {22, 9}, {20, 11}, {19, 11} };
 static const IconShape s_moon_25[] = {
   { K_POLY, G_MOON, 2, 12, s_moon_25_0 },
   { K_POLY, G_MOON, 2, 8, s_moon_25_1 },
@@ -242,8 +242,8 @@ static const IconShape s_sunny_50[] = {
   { K_LINE, G_RAYS, 2, 2, s_sunny_50_10 },
 };
 
-static const GPoint s_moon_50_0[] = { {2, 16}, {18, 0}, {32, 0}, {38, 6}, {28, 6}, {22, 12}, {22, 26}, {32, 36}, {48, 36}, {36, 50}, {18, 50}, {2, 34} };
-static const GPoint s_moon_50_1[] = { {36, 16}, {36, 12}, {40, 8}, {44, 8}, {48, 12}, {48, 16}, {44, 20}, {40, 20} };
+static const GPoint s_moon_50_0[] = { {7, 18}, {19, 5}, {31, 5}, {35, 10}, {27, 10}, {23, 15}, {23, 26}, {31, 34}, {43, 34}, {34, 45}, {19, 45}, {7, 32} };
+static const GPoint s_moon_50_1[] = { {34, 18}, {34, 15}, {37, 11}, {40, 11}, {43, 15}, {43, 18}, {40, 21}, {37, 21} };
 static const IconShape s_moon_50[] = {
   { K_POLY, G_MOON, 3, 12, s_moon_50_0 },
   { K_POLY, G_MOON, 3, 8, s_moon_50_1 },
@@ -438,8 +438,8 @@ static const IconShape s_generic_50[] = {
 static const IconDef s_icons[ICON_COUNT][2] = {
   [ICON_SUNNY] = { { s_sunny_25, 9, 0, 0, 24, 25, 12, 12 },
                  { s_sunny_50, 11, 0, 0, 50, 50, 24, 19 } },
-  [ICON_MOON] = { { s_moon_25, 2, 0, -1, 25, 26, 12, 12 },
-                 { s_moon_50, 2, 0, -2, 50, 52, 25, 25 } },
+  [ICON_MOON] = { { s_moon_25, 2, 2, 2, 23, 24, 12, 12 },
+                 { s_moon_50, 2, 5, 3, 45, 47, 25, 25 } },
   [ICON_PARTLY_DAY] = { { s_partly_day_25, 7, 0, 0, 25, 25, 14, 7 },
                  { s_partly_day_50, 8, -1, 0, 50, 47, 32, 15 } },
   [ICON_PARTLY_NIGHT] = { { s_partly_night_25, 3, 0, 0, 25, 25, 12, 12 },
