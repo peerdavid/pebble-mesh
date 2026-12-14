@@ -49,6 +49,7 @@ typedef struct {
   uint8_t reserved;
   int32_t at;         // epoch seconds the `text` refers to (e.g. an event's
                       // start), 0 = none; adds the day when it isn't today
+                      // and shows a clock time in the watch's 12h/24h style
 } PluginMeta;
 
 typedef struct {
@@ -95,6 +96,31 @@ static bool format_other_day(time_t at, const char *text, char *buffer, size_t s
   return true;
 }
 
+// True for a clock time as plugins send it: "H:MM" or "HH:MM"
+static bool is_clock_text(const char *text) {
+  size_t len = strlen(text);
+  if (len != 4 && len != 5) return false;
+  for (size_t i = 0; i < len; i++) {
+    bool colon = (i == len - 3);
+    if (colon ? text[i] != ':' : (text[i] < '0' || text[i] > '9')) return false;
+  }
+  return true;
+}
+
+// A plugin's clock time (e.g. a calendar event's "13:00") in the watch's
+// 12h/24h style: "1:00p" when the watch is set to 12h. Other texts, and
+// texts without a moment `at` to take the time from, are copied as they are.
+static void format_clock_text(time_t at, const char *text, char *buffer, size_t size) {
+  if (at <= 0 || clock_is_24h_style() || !is_clock_text(text)) {
+    snprintf(buffer, size, "%s", text);
+    return;
+  }
+  struct tm *t = localtime(&at);
+  int hour = t->tm_hour % 12;
+  if (hour == 0) hour = 12;
+  snprintf(buffer, size, "%d:%02d%c", hour, t->tm_min, t->tm_hour < 12 ? 'a' : 'p');
+}
+
 // Fills `display` from the meta. Returns true when it changed.
 static bool update_display(PluginSlot *slot) {
   char buffer[sizeof(slot->display)];
@@ -109,9 +135,12 @@ static bool update_display(PluginSlot *slot) {
     } else {
       snprintf(buffer, sizeof(buffer), "%dd", (int)(minutes / (24 * 60)));
     }
-  } else if (slot->meta.at <= 0 ||
-             !format_other_day(slot->meta.at, slot->meta.text, buffer, sizeof(buffer))) {
-    snprintf(buffer, sizeof(buffer), "%s", slot->meta.text);
+  } else {
+    char text[sizeof(slot->meta.text)];
+    format_clock_text(slot->meta.at, slot->meta.text, text, sizeof(text));
+    if (slot->meta.at <= 0 || !format_other_day(slot->meta.at, text, buffer, sizeof(buffer))) {
+      snprintf(buffer, sizeof(buffer), "%s", text);
+    }
   }
   if (strcmp(buffer, slot->display) == 0) return false;
   memcpy(slot->display, buffer, sizeof(buffer));
