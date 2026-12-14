@@ -102,11 +102,12 @@ typedef enum {
 // Corners with a value above a smaller line (temperature + location, custom
 // URL, plugin value + title): the frames are placed around
 // bounds.size.h / 2 - this, which puts the two lines' center on the corner's
-// center like the icon corners (measured in the emulators)
+// center like the icon corners next to them, e.g. the battery icon + text
+// (measured in the emulators: value cap top to sub line baseline)
 #if defined(PBL_LARGE_DISPLAY)
-  #define TWO_LINE_CENTER_OFFSET 13
+  #define TWO_LINE_CENTER_OFFSET 11
 #else
-  #define TWO_LINE_CENTER_OFFSET 10
+  #define TWO_LINE_CENTER_OFFSET 9
 #endif
 
 // Current layer assignments (can be changed dynamically)
