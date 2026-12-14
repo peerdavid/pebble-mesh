@@ -32,8 +32,9 @@ The phone app asks you to approve what Pebble Mesh may access:
 - Plugins shown in a corner load their data themselves, with the permissions you granted to each plugin.
 
 ## CONTRIBUTORS
-- peerdavid (https://github.com/peerdavid)
+- David Peer (https://github.com/peerdavid)
 - koichirose (https://github.com/koichirose)
+- Matt Richter (https://github.com/matthewmrichter)
 
 ## THANKS TO
 - Weather provided by https://open-meteo.com/
