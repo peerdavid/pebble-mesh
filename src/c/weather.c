@@ -9,6 +9,17 @@ int s_current_weather_code = -1; // -1 indicates no weather data yet
 char s_temperature_buffer[8];
 char s_location_buffer[20];
 time_t s_weather_last_received = 0;
+int s_sunrise_minute = -1;
+int s_daylight_minutes = 0;
+
+int compute_is_day(int fallback) {
+  if (s_sunrise_minute < 0) return fallback;
+  time_t now = time(NULL);
+  struct tm *t = localtime(&now);
+  int minutes_since_sunrise = t->tm_hour * 60 + t->tm_min - s_sunrise_minute;
+  if (minutes_since_sunrise < 0) minutes_since_sunrise += 24 * 60;
+  return minutes_since_sunrise < s_daylight_minutes ? 1 : 0;
+}
 
  /*
   * Draw Functions
@@ -116,6 +127,10 @@ void save_weather_to_storage() {
   persist_write_string(PERSIST_KEY_LOCATION, s_location_buffer);
   persist_write_int(PERSIST_KEY_IS_DAY, s_is_day);
   persist_write_int(PERSIST_KEY_WEATHER_TIMESTAMP, (int)s_weather_last_received);
+  if (s_sunrise_minute >= 0) {
+    persist_write_int(PERSIST_KEY_SUNRISE_MINUTE, s_sunrise_minute);
+    persist_write_int(PERSIST_KEY_DAYLIGHT_MINUTES, s_daylight_minutes);
+  }
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved weather to storage: code=%d, temp=%s, location=%s", 
           s_current_weather_code, s_temperature_buffer, s_location_buffer);
 }
@@ -151,6 +166,11 @@ void load_weather_from_storage() {
     APP_LOG(APP_LOG_LEVEL_DEBUG, "Loaded is_day from storage: %d", s_is_day);
   } else {
     s_is_day = 1; // Default to day
+  }
+  if (persist_exists(PERSIST_KEY_SUNRISE_MINUTE) && persist_exists(PERSIST_KEY_DAYLIGHT_MINUTES)) {
+    s_sunrise_minute = persist_read_int(PERSIST_KEY_SUNRISE_MINUTE);
+    s_daylight_minutes = persist_read_int(PERSIST_KEY_DAYLIGHT_MINUTES);
+    s_is_day = compute_is_day(s_is_day);
   }
 
   // Load the time the weather was last received, so a watchface restart

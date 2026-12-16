@@ -59,6 +59,47 @@ module.exports = [
         "defaultValue": true
       },
       {
+        "type": "toggle",
+        "messageKey": "SHOW_QUIET_TIME",
+        "label": "Show Quiet Time",
+        "description": "Show a small moon at the top while Quiet Time is on.",
+        "defaultValue": true
+      },
+      {
+        "type": "select",
+        "messageKey": "NEXT_ALARM",
+        "label": "Next Alarm",
+        "description": "Show the next alarm set on the watch when it rings within 12 hours. A long date moves it from the center to the bottom.",
+        "defaultValue": "1",
+        "capabilities": ["PLATFORM_GABBRO"],
+        "options": [
+          { "label": "Off", "value": "0" },
+          { "label": "Center (next to the date)", "value": "1" },
+          { "label": "Bottom", "value": "2" }
+        ]
+      },
+      {
+        // Same setting without "Bottom", there is no room on a rectangular
+        // display. The other watches can't tell a watchface about alarms.
+        "type": "select",
+        "messageKey": "NEXT_ALARM",
+        "label": "Next Alarm",
+        "description": "Show the next alarm set on the watch next to the date, when it rings within 12 hours. Hidden if the date is too long.",
+        "defaultValue": "1",
+        "capabilities": ["PLATFORM_EMERY"],
+        "options": [
+          { "label": "Off", "value": "0" },
+          { "label": "On", "value": "1" }
+        ]
+      },
+      {
+        "type": "toggle",
+        "messageKey": "LEADING_ZERO",
+        "label": "Leading Zero",
+        "description": "Turn off to show 7:30 instead of 07:30. Only for the 12-hour clock.",
+        "defaultValue": true
+      },
+      {
         "type": "input",
         "messageKey": "DATE_FORMAT",
         "label": "Date Format or Static Text",
@@ -80,20 +121,12 @@ module.exports = [
         "defaultValue": true
       },
       {
-        "type": "select",
-        "messageKey": "LIGHT_BG_COLOR_ENUM",
+        "type": "color",
+        "messageKey": "LIGHT_BG_COLOR_RGB",
         "label": "Background Color",
-        "defaultValue": "white",
-        "capabilities": ["COLOR"],
-        "options": [
-          { "label": "White", "value": "white" },
-          { "label": "Black", "value": "black" },
-          { "label": "Red", "value": "red" },
-          { "label": "Green", "value": "green" },
-          { "label": "Blue", "value": "blue" },
-          { "label": "Yellow", "value": "yellow" },
-          { "label": "Gray", "value": "gray" }
-        ]
+        "defaultValue": "FFFFFF",
+        "sunlight": true,
+        "capabilities": ["COLOR"]
       },
       {
         "type": "select",
@@ -119,20 +152,12 @@ module.exports = [
         "defaultValue": true
       },
       {
-        "type": "select",
-        "messageKey": "DARK_BG_COLOR_ENUM",
+        "type": "color",
+        "messageKey": "DARK_BG_COLOR_RGB",
         "label": "Background Color",
-        "defaultValue": "black",
-        "capabilities": ["COLOR"],
-        "options": [
-          { "label": "White", "value": "white" },
-          { "label": "Black", "value": "black" },
-          { "label": "Red", "value": "red" },
-          { "label": "Green", "value": "green" },
-          { "label": "Blue", "value": "blue" },
-          { "label": "Yellow", "value": "yellow" },
-          { "label": "Gray", "value": "gray" }
-        ]
+        "defaultValue": "000000",
+        "sunlight": true,
+        "capabilities": ["COLOR"]
       },
       {
         "type": "select",

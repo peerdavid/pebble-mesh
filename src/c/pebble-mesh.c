@@ -1,6 +1,7 @@
 #include <pebble.h>
 #include "config.h"
 #include "weather.h"
+#include "icons.h"
 #include "steps.h"
 #include "battery.h"
 #include "calendar.h"
@@ -18,16 +19,27 @@ static Layer *s_time_layer;
 static Layer *s_date_layer;
 static Layer *s_frame_layer;
 static Layer *s_animation_layer;
+static Layer *s_quiet_time_layer;
+static Layer *s_alarm_layer;
+static char s_alarm_buffer[12]; // "6:30 AM" or "06:30", empty = nothing to show
+static bool s_alarm_next_to_date;
 
 // Pointer for the animation AppTimer
 #define GRID_SIZE 8
 #define CROSS_SIZE 0
 
-#define ANIMATION_FRAMES 5 // number of screen refreshes for the time type-in
 #define ANIMATION_RATE_MS 100 // interval between type-in refreshes
 #define ANIMATION_FIRST_DELAY_MS 300 // beat before type-in starts, so the time is briefly visible
 
 #define BORDER_THICKNESS 3
+
+// Next alarm in the date row (large displays only, like the alarm itself)
+#define DATE_ALARM_GAP PBL_IF_ROUND_ELSE(14, 10)
+#define ALARM_ICON_WIDTH 15
+#define ALARM_ICON_GAP 4
+#define DATE_ROW_MAX_WIDTH PBL_IF_ROUND_ELSE(206, 180)
+// An alarm further away doesn't matter yet
+#define ALARM_MAX_WAIT_SECONDS (12 * SECONDS_PER_HOUR)
 
 // Double-flick detection for weather detail screen
 #define DOUBLE_FLICK_WINDOW_MS 1500
@@ -43,8 +55,9 @@ static uint32_t s_last_tap_time = 0;
 
 // Animation
 static AppTimer *s_animation_timer = NULL;
-static int s_animation_refreshes_left = 0; // ANIMATION_FRAMES down to 0
+static int s_animation_refreshes_left = 0; // characters of the time still to type
 static bool s_last_was_dark = false;
+static bool s_last_was_quiet = false;
 
 // Cached rendering of the frame layer (background, border, mesh). The frame
 // only changes with theme/config, but its update proc runs on every render
@@ -74,6 +87,8 @@ static void invalidate_frame_cache();
 static void draw_animation(Layer *layer, GContext *ctx);
 static void draw_time(Layer *layer, GContext *ctx);
 static void draw_date(Layer *layer, GContext *ctx);
+static void draw_quiet_time(Layer *layer, GContext *ctx);
+static void draw_alarm(Layer *layer, GContext *ctx);
 static void inbox_received_callback(DictionaryIterator *iterator, void *context);
 static void delayed_weather_request(void *data);
 static void delayed_custom_url_request(void *data);
@@ -99,6 +114,8 @@ static void update_colors() {
 
   layer_mark_dirty(s_time_layer);
   layer_mark_dirty(s_date_layer);
+  layer_mark_dirty(s_quiet_time_layer);
+  layer_mark_dirty(s_alarm_layer);
 
   // Recreate PDC icons for new theme
   load_weather_icon();
@@ -176,12 +193,23 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     weather_data_updated = true;
   }
 
+  // Read sunrise and length of the day. From these the watch knows itself when
+  // to switch between day and night (see tick_handler).
+  Tuple *sunrise_tuple = dict_find(iterator, MESSAGE_KEY_SUNRISE_MINUTE);
+  Tuple *daylight_tuple = dict_find(iterator, MESSAGE_KEY_DAYLIGHT_MINUTES);
+  if (sunrise_tuple && daylight_tuple) {
+    s_sunrise_minute = (int)sunrise_tuple->value->int32;
+    s_daylight_minutes = (int)daylight_tuple->value->int32;
+    APP_LOG(APP_LOG_LEVEL_DEBUG, "Sunrise: %d, daylight: %d min", s_sunrise_minute, s_daylight_minutes);
+    weather_data_updated = true;
+  }
+
   // Read is_day. It arrives with every weather push (every 30 minutes), so
   // only react when the value actually flipped - a full update_colors() pass
   // reloads all icons, drops the frame cache and rebuilds every quadrant.
   Tuple *is_day_tuple = dict_find(iterator, MESSAGE_KEY_WEATHER_IS_DAY);
   if (is_day_tuple) {
-    int new_is_day = (int)is_day_tuple->value->int32;
+    int new_is_day = compute_is_day((int)is_day_tuple->value->int32);
     if (new_is_day != s_is_day) {
       s_is_day = new_is_day;
       APP_LOG(APP_LOG_LEVEL_DEBUG, "Is day changed to: %d", s_is_day);
@@ -342,6 +370,39 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     }
   }
 
+  // Read leading zero
+  Tuple *leading_zero_tuple = dict_find(iterator, MESSAGE_KEY_LEADING_ZERO);
+  if (leading_zero_tuple) {
+    int new_val = (int)leading_zero_tuple->value->int32;
+    if (new_val != s_leading_zero) {
+      s_leading_zero = new_val;
+      save_leading_zero_to_storage();
+      update_time();
+    }
+  }
+
+  // Read show quiet time
+  Tuple *show_quiet_time_tuple = dict_find(iterator, MESSAGE_KEY_SHOW_QUIET_TIME);
+  if (show_quiet_time_tuple) {
+    int new_val = (int)show_quiet_time_tuple->value->int32;
+    if (new_val != s_show_quiet_time) {
+      s_show_quiet_time = new_val;
+      save_show_quiet_time_to_storage();
+      layer_mark_dirty(s_quiet_time_layer);
+    }
+  }
+
+  // Read next alarm position
+  Tuple *next_alarm_tuple = dict_find(iterator, MESSAGE_KEY_NEXT_ALARM);
+  if (next_alarm_tuple) {
+    int new_val = (int)next_alarm_tuple->value->int32;
+    if (new_val != s_next_alarm) {
+      s_next_alarm = new_val;
+      save_next_alarm_to_storage();
+      update_time();
+    }
+  }
+
   // Read vibrate on disconnect
   Tuple *vibrate_tuple = dict_find(iterator, MESSAGE_KEY_VIBRATE_ON_DISCONNECT);
   if (vibrate_tuple) {
@@ -455,24 +516,76 @@ static void mark_time_dependent_info_layers_dirty(bool plugins_changed) {
   }
 }
 
+// "07:30" or "7:30", in the user's 12h or 24h format
+static void format_clock_time(char *buffer, size_t size, const struct tm *time) {
+  if (clock_is_24h_style()) {
+    strftime(buffer, size, "%H:%M", time);
+  } else {
+    strftime(buffer, size, "%I:%M", time);
+    if (!s_leading_zero && buffer[0] == '0') {
+      // Moves the terminating zero along
+      memmove(buffer, buffer + 1, strlen(buffer));
+    }
+  }
+}
+
+// The date format starts with a space by default, which would be off-center
+// next to the alarm
+static const char *date_without_leading_spaces() {
+  const char *date = s_date_buffer;
+  while (*date == ' ') {
+    date++;
+  }
+  return date;
+}
+
+static int date_row_text_width(const char *text) {
+  return graphics_text_layout_get_content_size(
+      text, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD), GRect(0, 0, 400, 28),
+      GTextOverflowModeFill, GTextAlignmentLeft).w;
+}
+
+// Width of the date, the bell and the alarm in one row
+static int date_row_width() {
+  return date_row_text_width(date_without_leading_spaces()) + DATE_ALARM_GAP +
+         ALARM_ICON_WIDTH + ALARM_ICON_GAP + date_row_text_width(s_alarm_buffer);
+}
+
+static void update_next_alarm() {
+  s_alarm_buffer[0] = '\0';
+  s_alarm_next_to_date = false;
+
+  // Only alarms set on the watch. Never finds one on basalt and diorite, where
+  // the SDK replaces the call by 0.
+  time_t alarm = 0;
+  if (s_next_alarm != NEXT_ALARM_OFF && alarm_service_peek_next(&alarm)) {
+    time_t wait = alarm - time(NULL);
+    if (wait > 0 && wait <= ALARM_MAX_WAIT_SECONDS) {
+      const struct tm *alarm_time = localtime(&alarm);
+      format_clock_time(s_alarm_buffer, sizeof(s_alarm_buffer), alarm_time);
+      if (!clock_is_24h_style()) {
+        strcat(s_alarm_buffer, alarm_time->tm_hour < 12 ? " AM" : " PM");
+      }
+      s_alarm_next_to_date = s_next_alarm == NEXT_ALARM_CENTER &&
+                             date_row_width() <= DATE_ROW_MAX_WIDTH;
+    }
+  }
+  layer_mark_dirty(s_alarm_layer);
+}
+
 static void update_time() {
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Update time");
   time_t temp = time(NULL);
   struct tm *tick_time = localtime(&temp);
 
-  // Use strftime to get the time in the user's 12h or 24h format
-  if (clock_is_24h_style()) {
-    strftime(s_time_buffer, sizeof(s_time_buffer), "%H:%M", tick_time);
-  } else {
-    strftime(s_time_buffer, sizeof(s_time_buffer), "%I:%M", tick_time);
-  }
-
+  format_clock_time(s_time_buffer, sizeof(s_time_buffer), tick_time);
   layer_mark_dirty(s_time_layer);
 
   if (strftime(s_date_buffer, sizeof(s_date_buffer), s_date_format, tick_time) == 0) {
     // Directly show the text of the date format -- e.g. its just a text
     snprintf(s_date_buffer, sizeof(s_date_buffer), "%s", s_date_format);
   }
+  update_next_alarm(); // depends on the date, and reuses the buffer behind tick_time
   layer_mark_dirty(s_date_layer);
 
   update_step_count();
@@ -525,7 +638,8 @@ static void try_start_animation_timer() {
   }
 
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Start animation timer");
-  s_animation_refreshes_left = ANIMATION_FRAMES;
+  // One character per refresh, so that 7:30 types as evenly as 12:30
+  s_animation_refreshes_left = strlen(s_time_buffer);
   s_animation_timer = app_timer_register(ANIMATION_FIRST_DELAY_MS, animation_timer_callback, NULL);
 }
 
@@ -733,14 +847,11 @@ static void draw_time(Layer *layer, GContext *ctx) {
   GFont font = fonts_get_system_font(FONT_KEY_LECO_42_NUMBERS);
 #endif
   
-  // Calculate animation progress: 0.0 = nothing typed, 1.0 = fully typed
-  float animation_factor = 1.0f - ((float)s_animation_refreshes_left / ANIMATION_FRAMES);
-
   // Typewriter effect: the time is the only animated element
   char display_buffer[9];
   int time_len = strlen(s_time_buffer);
-  int chars_to_show = (int)(time_len * animation_factor + 0.5f);
-  if (chars_to_show > time_len) chars_to_show = time_len;
+  int chars_to_show = time_len - s_animation_refreshes_left;
+  if (chars_to_show < 0) chars_to_show = 0;
 
   strncpy(display_buffer, s_time_buffer, chars_to_show);
   display_buffer[chars_to_show] = '\0';
@@ -786,57 +897,106 @@ static void draw_time(Layer *layer, GContext *ctx) {
 }
 
 // --- Draw Date with Outline ---
-static void draw_date(Layer *layer, GContext *ctx) {
-  GRect bounds = layer_get_bounds(layer);
+// The date, and the next alarm if it is shown next to it
+static void draw_date_row(GContext *ctx, GRect bounds, GColor color) {
 #if defined(PBL_LARGE_DISPLAY)
   GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
 #else
   GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
 #endif
-  
+  graphics_context_set_text_color(ctx, color);
+
+  if (!s_alarm_next_to_date) {
+    graphics_draw_text(ctx, s_date_buffer, font, bounds,
+                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+    return;
+  }
+
+  const char *date = date_without_leading_spaces();
+  int x = bounds.origin.x + (bounds.size.w - date_row_width()) / 2;
+  graphics_draw_text(ctx, date, font, GRect(x, bounds.origin.y, bounds.size.w, bounds.size.h),
+                    GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+  x += date_row_text_width(date) + DATE_ALARM_GAP;
+  draw_alarm_icon(ctx, GPoint(x + ALARM_ICON_WIDTH / 2, bounds.origin.y + 15), ALARM_ICON_WIDTH / 2, color);
+  x += ALARM_ICON_WIDTH + ALARM_ICON_GAP;
+  graphics_draw_text(ctx, s_alarm_buffer, font, GRect(x, bounds.origin.y, bounds.size.w, bounds.size.h),
+                    GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+}
+
+static void draw_date(Layer *layer, GContext *ctx) {
+  GRect bounds = layer_get_bounds(layer);
+
   // In light mode (and on a dithered gray background) draw an outline
   // around the text for readability
   if (is_light_theme() || is_bw_gray_background()) {
     GColor text_color = get_text_color();
     GColor outline_color = gcolor_equal(text_color, GColorBlack) ? GColorWhite : GColorBlack;
 
-    // Draw outline by drawing the text 4 times with 1-pixel offsets
-    graphics_context_set_text_color(ctx, outline_color);
-
-    // Left
-    graphics_draw_text(ctx, s_date_buffer, font,
-                      GRect(bounds.origin.x - 1, bounds.origin.y, bounds.size.w, bounds.size.h),
-                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
-    // Right
-    graphics_draw_text(ctx, s_date_buffer, font,
-                      GRect(bounds.origin.x + 1, bounds.origin.y, bounds.size.w, bounds.size.h),
-                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
-    // Up
-    graphics_draw_text(ctx, s_date_buffer, font,
-                      GRect(bounds.origin.x, bounds.origin.y - 1, bounds.size.w, bounds.size.h),
-                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
-    // Down
-    graphics_draw_text(ctx, s_date_buffer, font,
-                      GRect(bounds.origin.x, bounds.origin.y + 1, bounds.size.w, bounds.size.h),
-                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
-
-    // Draw text in center
-    graphics_context_set_text_color(ctx, text_color);
-    graphics_draw_text(ctx, s_date_buffer, font,
-                      bounds,
-                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+    // Draw the outline by drawing the row 4 times with 1-pixel offsets
+    const GPoint offsets[] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+    for (unsigned i = 0; i < ARRAY_LENGTH(offsets); i++) {
+      draw_date_row(ctx, GRect(bounds.origin.x + offsets[i].x, bounds.origin.y + offsets[i].y,
+                               bounds.size.w, bounds.size.h), outline_color);
+    }
+    draw_date_row(ctx, bounds, text_color);
   } else {
     // Dark mode: just draw white text without outline
-    graphics_context_set_text_color(ctx, GColorWhite);
-    graphics_draw_text(ctx, s_date_buffer, font,
-                      bounds,
-                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+    draw_date_row(ctx, bounds, GColorWhite);
+  }
+}
+
+
+// --- Draw the next alarm at the bottom ---
+static void draw_alarm(Layer *layer, GContext *ctx) {
+  // Only round displays have room there
+  if (PBL_IF_RECT_ELSE(true, false) || s_alarm_buffer[0] == '\0' || s_alarm_next_to_date) {
+    return;
+  }
+  GRect bounds = layer_get_bounds(layer);
+  GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+  const int r = 6, gap = 2;
+  int text_w = graphics_text_layout_get_content_size(s_alarm_buffer, font, GRect(0, 0, 100, 22),
+                                                     GTextOverflowModeFill, GTextAlignmentLeft).w;
+  int w = 2 * r + 1 + gap + text_w;
+  int x = (bounds.size.w - w) / 2;
+
+  // Plain background behind it (hides the mesh)
+  graphics_context_set_fill_color(ctx, get_background_color());
+  graphics_fill_rect(ctx, GRect(x - 2, 2, w + 4, 16), 3, GCornersAll);
+
+  draw_alarm_icon(ctx, GPoint(x + r, 9), r, get_text_color());
+  graphics_context_set_text_color(ctx, get_text_color());
+  graphics_draw_text(ctx, s_alarm_buffer, font, GRect(x + 2 * r + 1 + gap, -3, text_w + 4, 22),
+                    GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+}
+
+
+// --- Draw a small moon while Quiet Time is on ---
+static void draw_quiet_time(Layer *layer, GContext *ctx) {
+  if (s_show_quiet_time && quiet_time_is_active()) {
+    draw_quiet_time_icon(ctx, layer_get_bounds(layer));
   }
 }
 
 
 // --- Tick Handler ---
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
+  // Sunrise or sunset has passed. A dynamic theme is picked up just below,
+  // otherwise only the day/night variant of the weather icon changes.
+  int is_day = compute_is_day(s_is_day);
+  if (is_day != s_is_day) {
+    s_is_day = is_day;
+    weather_forecast_update_icons(); // "Now" has a day and a night icon
+    if (s_color_theme != 2) {
+      update_all_info_layers();
+    }
+  }
+
+  if (quiet_time_is_active() != s_last_was_quiet) {
+    s_last_was_quiet = !s_last_was_quiet;
+    layer_mark_dirty(s_quiet_time_layer);
+  }
+
   // Detect dynamic theme changes (e.g., quiet time toggling)
   if (is_dark_theme() != s_last_was_dark) {
     update_colors(); // updates s_last_was_dark itself
@@ -1220,6 +1380,24 @@ static void main_window_load(Window *window) {
   layer_set_update_proc(s_date_layer, draw_date);
   layer_add_child(window_layer, s_date_layer);
 
+  // Quiet Time moon: top center, in the gap between the two upper corners. On
+  // round displays that is the free space between the border and the corners.
+#if defined(PBL_ROUND)
+  const GRect quiet_time_frame = GRect(bounds.size.w / 2 - 10, 7, 21, 21);
+#elif defined(PBL_LARGE_DISPLAY)
+  const GRect quiet_time_frame = GRect(bounds.size.w / 2 - 10, 6, 21, 21);
+#else
+  const GRect quiet_time_frame = GRect(bounds.size.w / 2 - 8, 5, 17, 17);
+#endif
+  s_quiet_time_layer = layer_create(quiet_time_frame);
+  layer_set_update_proc(s_quiet_time_layer, draw_quiet_time);
+  layer_add_child(window_layer, s_quiet_time_layer);
+
+  // Next alarm: bottom center, between the lower corners and the border
+  s_alarm_layer = layer_create(GRect(bounds.size.w / 2 - 45, bounds.size.h - 25, 90, 20));
+  layer_set_update_proc(s_alarm_layer, draw_alarm);
+  layer_add_child(window_layer, s_alarm_layer);
+
   // Initialize the 4 info layers
   init_info_layers(bounds);
   
@@ -1251,6 +1429,8 @@ static void main_window_unload(Window *window) {
   // Destroy the main layers
   layer_destroy(s_time_layer);
   layer_destroy(s_date_layer);
+  layer_destroy(s_quiet_time_layer);
+  layer_destroy(s_alarm_layer);
   layer_destroy(s_frame_layer);
   s_frame_layer = NULL;
   layer_destroy(s_animation_layer);
@@ -1314,10 +1494,14 @@ static void init() {
   load_dark_show_border_from_storage();
   load_vibrate_on_disconnect_from_storage();
   load_bg_colors_from_storage();
+  load_leading_zero_from_storage();
+  load_show_quiet_time_from_storage();
+  load_next_alarm_from_storage();
   load_custom_lines_from_storage();
   plugin_load_from_storage();
 
   s_last_was_dark = is_dark_theme();
+  s_last_was_quiet = quiet_time_is_active();
 
   s_main_window = window_create();
   window_set_background_color(s_main_window, get_background_color());

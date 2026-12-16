@@ -42,10 +42,18 @@
 #define PERSIST_KEY_DARK_BG_COLOR 32
 #define PERSIST_KEY_WEATHER_TIMESTAMP 33
 #define PERSIST_KEY_CUSTOM_DATA_TIMESTAMP 34
+#define PERSIST_KEY_SUNRISE_MINUTE 35
+#define PERSIST_KEY_DAYLIGHT_MINUTES 36
+#define PERSIST_KEY_LEADING_ZERO 37
+#define PERSIST_KEY_SHOW_QUIET_TIME 38
+#define PERSIST_KEY_NEXT_ALARM 39
 // Keys 40-63 hold the plugin corners (see plugin.c)
 
 // Background color choices. Must match BG_COLOR_ENUM in src/pkjs/index.js.
-// The settings UI only offers WHITE, BLACK and GRAY on BW platforms.
+// The settings UI only offers WHITE, BLACK and GRAY on BW platforms. Color
+// platforms have a color picker: a picked color is stored as its GColor8 byte,
+// which is always >= BG_COLOR_PICKED_MIN and so never collides with the enum.
+#define BG_COLOR_PICKED_MIN 0xC0
 typedef enum {
   BG_COLOR_WHITE = 0,
   BG_COLOR_BLACK = 1,
@@ -135,6 +143,16 @@ extern int s_dark_show_border; // 1 = show border in dark theme, 0 = hide
 extern int s_vibrate_on_disconnect; // 1 = vibrate on connect/disconnect, 0 = disabled
 extern int s_light_bg_color; // Background color for light theme (BgColor enum)
 extern int s_dark_bg_color; // Background color for dark theme (BgColor enum)
+extern int s_leading_zero; // 1 = 07:30, 0 = 7:30 (12h clock only)
+extern int s_show_quiet_time; // 1 = show a small moon while Quiet Time is on
+
+// Where to show the next alarm. Must match NEXT_ALARM in src/pkjs/config.js.
+typedef enum {
+  NEXT_ALARM_OFF = 0,
+  NEXT_ALARM_CENTER = 1, // next to the date, or at the bottom if it doesn't fit
+  NEXT_ALARM_BOTTOM = 2  // round displays only
+} NextAlarmPosition;
+extern int s_next_alarm;
 extern char s_custom_line1[33]; // Extracted first line (large font)
 extern char s_custom_line2[33]; // Extracted second line (small font), empty = single line
 extern time_t s_custom_data_last_received; // 0 = never received live data
@@ -170,6 +188,12 @@ void save_vibrate_on_disconnect_to_storage();
 void load_vibrate_on_disconnect_from_storage();
 void save_bg_colors_to_storage();
 void load_bg_colors_from_storage();
+void save_leading_zero_to_storage();
+void load_leading_zero_from_storage();
+void save_show_quiet_time_to_storage();
+void load_show_quiet_time_from_storage();
+void save_next_alarm_to_storage();
+void load_next_alarm_from_storage();
 void save_custom_lines_to_storage();
 void load_custom_lines_from_storage();
 bool is_dark_theme();

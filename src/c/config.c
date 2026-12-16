@@ -18,6 +18,9 @@ int s_dark_show_border = 1; // 1 = show border in dark theme, 0 = hide
 int s_vibrate_on_disconnect = 0; // 0 = disabled, 1 = vibrate on connect/disconnect
 int s_light_bg_color = BG_COLOR_WHITE; // Background color for light theme (BgColor enum)
 int s_dark_bg_color = BG_COLOR_BLACK; // Background color for dark theme (BgColor enum)
+int s_leading_zero = 1; // 1 = 07:30, 0 = 7:30 (12h clock only)
+int s_show_quiet_time = 1; // 1 = show a small moon while Quiet Time is on
+int s_next_alarm = NEXT_ALARM_CENTER;
 
 InfoLayer s_info_layers[NUM_INFO_LAYERS];
 InfoType s_layer_assignments[NUM_INFO_LAYERS] = {
@@ -71,6 +74,9 @@ static int get_active_bg_color() {
 GColor get_background_color() {
   int color = get_active_bg_color();
 #if defined(PBL_COLOR)
+  if (color >= BG_COLOR_PICKED_MIN) {
+    return (GColor) { .argb = (uint8_t)color };
+  }
   switch (color) {
     case BG_COLOR_WHITE:  return GColorWhite;
     case BG_COLOR_BLACK:  return GColorBlack;
@@ -281,6 +287,11 @@ void save_bg_colors_to_storage() {
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved background colors to storage: %d / %d", s_light_bg_color, s_dark_bg_color);
 }
 
+static bool is_valid_bg_color(int color) {
+  return (color >= BG_COLOR_WHITE && color <= BG_COLOR_GRAY) ||
+         (color >= BG_COLOR_PICKED_MIN && color <= 0xFF);
+}
+
 void load_bg_colors_from_storage() {
   if (persist_exists(PERSIST_KEY_LIGHT_BG_COLOR)) {
     s_light_bg_color = persist_read_int(PERSIST_KEY_LIGHT_BG_COLOR);
@@ -288,10 +299,10 @@ void load_bg_colors_from_storage() {
   if (persist_exists(PERSIST_KEY_DARK_BG_COLOR)) {
     s_dark_bg_color = persist_read_int(PERSIST_KEY_DARK_BG_COLOR);
   }
-  if (s_light_bg_color < BG_COLOR_WHITE || s_light_bg_color > BG_COLOR_GRAY) {
+  if (!is_valid_bg_color(s_light_bg_color)) {
     s_light_bg_color = BG_COLOR_WHITE;
   }
-  if (s_dark_bg_color < BG_COLOR_WHITE || s_dark_bg_color > BG_COLOR_GRAY) {
+  if (!is_valid_bg_color(s_dark_bg_color)) {
     s_dark_bg_color = BG_COLOR_BLACK;
   }
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Loaded background colors from storage: %d / %d", s_light_bg_color, s_dark_bg_color);
@@ -309,6 +320,39 @@ void load_vibrate_on_disconnect_from_storage() {
   } else {
     s_vibrate_on_disconnect = 0; // Default to disabled
     APP_LOG(APP_LOG_LEVEL_DEBUG, "No vibrate on disconnect preference found, using default disabled");
+  }
+}
+
+void save_leading_zero_to_storage() {
+  persist_write_int(PERSIST_KEY_LEADING_ZERO, s_leading_zero);
+  APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved leading zero to storage: %d", s_leading_zero);
+}
+
+void load_leading_zero_from_storage() {
+  if (persist_exists(PERSIST_KEY_LEADING_ZERO)) {
+    s_leading_zero = persist_read_int(PERSIST_KEY_LEADING_ZERO);
+  }
+}
+
+void save_show_quiet_time_to_storage() {
+  persist_write_int(PERSIST_KEY_SHOW_QUIET_TIME, s_show_quiet_time);
+  APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved show quiet time to storage: %d", s_show_quiet_time);
+}
+
+void load_show_quiet_time_from_storage() {
+  if (persist_exists(PERSIST_KEY_SHOW_QUIET_TIME)) {
+    s_show_quiet_time = persist_read_int(PERSIST_KEY_SHOW_QUIET_TIME);
+  }
+}
+
+void save_next_alarm_to_storage() {
+  persist_write_int(PERSIST_KEY_NEXT_ALARM, s_next_alarm);
+  APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved next alarm to storage: %d", s_next_alarm);
+}
+
+void load_next_alarm_from_storage() {
+  if (persist_exists(PERSIST_KEY_NEXT_ALARM)) {
+    s_next_alarm = persist_read_int(PERSIST_KEY_NEXT_ALARM);
   }
 }
 

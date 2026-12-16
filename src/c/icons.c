@@ -304,6 +304,40 @@ void draw_disconnect_icon(GContext *ctx, GRect box) {
 }
 
 // ---------------------------------------------------------------------------
+// Quiet Time
+// ---------------------------------------------------------------------------
+
+void draw_quiet_time_icon(GContext *ctx, GRect box) {
+  // Filled, so it can't be confused with the outlined moon of a clear night
+#if defined(PBL_LARGE_DISPLAY)
+  const int r = 8, cut_r = 7, cut_dx = 5, cut_dy = -3;
+#else
+  const int r = 6, cut_r = 5, cut_dx = 4, cut_dy = -2;
+#endif
+  GPoint c = grect_center_point(&box);
+  // Plain background around it (hides the mesh)
+  graphics_context_set_fill_color(ctx, icon_bg());
+  graphics_fill_circle(ctx, c, r + 2);
+  graphics_context_set_fill_color(ctx, icon_fg());
+  graphics_fill_circle(ctx, c, r);
+  graphics_context_set_fill_color(ctx, icon_bg());
+  graphics_fill_circle(ctx, GPoint(c.x + cut_dx, c.y + cut_dy), cut_r);
+}
+
+// ---------------------------------------------------------------------------
+// Next alarm
+// ---------------------------------------------------------------------------
+
+void draw_alarm_icon(GContext *ctx, GPoint c, int r, GColor color) {
+  const int body = r * 2 / 3;
+  graphics_context_set_fill_color(ctx, color);
+  graphics_fill_circle(ctx, GPoint(c.x, c.y - r / 3), body);                                 // dome
+  graphics_fill_rect(ctx, GRect(c.x - body, c.y - r / 3, 2 * body + 1, r), 0, GCornerNone); // body
+  graphics_fill_rect(ctx, GRect(c.x - r, c.y + body - 1, 2 * r + 1, 2), 0, GCornerNone);    // rim
+  graphics_fill_circle(ctx, GPoint(c.x, c.y + r), 1);                                        // clapper
+}
+
+// ---------------------------------------------------------------------------
 // Battery
 // ---------------------------------------------------------------------------
 
