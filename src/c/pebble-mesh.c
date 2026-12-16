@@ -176,12 +176,23 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     weather_data_updated = true;
   }
 
+  // Read sunrise and length of the day. From these the watch knows itself when
+  // to switch between day and night (see tick_handler).
+  Tuple *sunrise_tuple = dict_find(iterator, MESSAGE_KEY_SUNRISE_MINUTE);
+  Tuple *daylight_tuple = dict_find(iterator, MESSAGE_KEY_DAYLIGHT_MINUTES);
+  if (sunrise_tuple && daylight_tuple) {
+    s_sunrise_minute = (int)sunrise_tuple->value->int32;
+    s_daylight_minutes = (int)daylight_tuple->value->int32;
+    APP_LOG(APP_LOG_LEVEL_DEBUG, "Sunrise: %d, daylight: %d min", s_sunrise_minute, s_daylight_minutes);
+    weather_data_updated = true;
+  }
+
   // Read is_day. It arrives with every weather push (every 30 minutes), so
   // only react when the value actually flipped - a full update_colors() pass
   // reloads all icons, drops the frame cache and rebuilds every quadrant.
   Tuple *is_day_tuple = dict_find(iterator, MESSAGE_KEY_WEATHER_IS_DAY);
   if (is_day_tuple) {
-    int new_is_day = (int)is_day_tuple->value->int32;
+    int new_is_day = compute_is_day((int)is_day_tuple->value->int32);
     if (new_is_day != s_is_day) {
       s_is_day = new_is_day;
       APP_LOG(APP_LOG_LEVEL_DEBUG, "Is day changed to: %d", s_is_day);
@@ -837,6 +848,17 @@ static void draw_date(Layer *layer, GContext *ctx) {
 
 // --- Tick Handler ---
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
+  // Sunrise or sunset has passed. A dynamic theme is picked up just below,
+  // otherwise only the day/night variant of the weather icon changes.
+  int is_day = compute_is_day(s_is_day);
+  if (is_day != s_is_day) {
+    s_is_day = is_day;
+    weather_forecast_update_icons(); // "Now" has a day and a night icon
+    if (s_color_theme != 2) {
+      update_all_info_layers();
+    }
+  }
+
   // Detect dynamic theme changes (e.g., quiet time toggling)
   if (is_dark_theme() != s_last_was_dark) {
     update_colors(); // updates s_last_was_dark itself

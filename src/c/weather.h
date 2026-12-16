@@ -19,6 +19,8 @@ extern int s_current_weather_code;
 extern char s_temperature_buffer[8];
 extern char s_location_buffer[20];
 extern time_t s_weather_last_received; // 0 = never received live data
+extern int s_sunrise_minute;   // minutes after midnight, -1 = unknown
+extern int s_daylight_minutes; // from sunrise to sunset (0 = polar night, 1440 = polar day)
 
 /*
  * Function Declarations
@@ -26,6 +28,9 @@ extern time_t s_weather_last_received; // 0 = never received live data
 void draw_weather_info(InfoLayer* info_layer);
 void draw_temperature_info(InfoLayer* info_layer);
 void load_weather_icon();
+// Day or night from the sunrise/sunset times, without asking the phone.
+// Returns `fallback` as long as the times are unknown.
+int compute_is_day(int fallback);
 void request_weather_update();
 void save_weather_to_storage();
 void load_weather_from_storage();

@@ -121,6 +121,8 @@ var weatherData = {
   location: 'Loading...',
   condition: -1,  // Weather code for condition
   is_day: true,   // Default to true (day)
+  sunriseMinute: null,   // Sunrise in minutes after midnight, null = unknown
+  daylightMinutes: null, // Minutes from sunrise to sunset
   hourlyTemps: '',   // Comma-separated 12h hourly temperatures
   hourlyPrecip: '',  // Comma-separated 12h hourly precipitation probabilities
   forecast: [
@@ -340,6 +342,13 @@ function getWeatherData(latitude, longitude) {
                 sunset = parseLocationTime(response.daily.sunset[0], utcOffset);
                 var nowLocal = new Date();
                 isDay = (nowLocal >= sunrise && nowLocal < sunset);
+                // The watch switches day/night by itself at these times. During
+                // polar night sunrise == sunset, during polar day it's 24h.
+                var daylight = Math.round((sunset - sunrise) / 60000);
+                if (daylight >= 0 && daylight <= 1440) {
+                  weatherData.sunriseMinute = sunrise.getHours() * 60 + sunrise.getMinutes();
+                  weatherData.daylightMinutes = daylight;
+                }
               }
             } catch (e) {
               isDay = true; // Fallback to true if error
@@ -586,8 +595,7 @@ function sendDataToPebble() {
   sendConfigToPebble();
 
   if (weatherData.location !== 'Loading...') {
-    // Not delivered: fetch again as soon as the watch is back
-    enqueueMessage('weather', {
+    var weather = {
       'WEATHER_TEMPERATURE': weatherData.temperature,
       'WEATHER_LOCATION': weatherData.location,
       'WEATHER_CONDITION': weatherData.condition,
@@ -598,7 +606,13 @@ function sendDataToPebble() {
       'FORECAST_CONDITION_1': weatherData.forecast[0].condition,
       'FORECAST_CONDITION_2': weatherData.forecast[1].condition,
       'FORECAST_CONDITION_3': weatherData.forecast[2].condition
-    }, function() { localStorage.removeItem('WEATHER_LAST_UPDATE'); });
+    };
+    if (weatherData.sunriseMinute !== null) {
+      weather['SUNRISE_MINUTE'] = weatherData.sunriseMinute;
+      weather['DAYLIGHT_MINUTES'] = weatherData.daylightMinutes;
+    }
+    // Not delivered: fetch again as soon as the watch is back
+    enqueueMessage('weather', weather, function() { localStorage.removeItem('WEATHER_LAST_UPDATE'); });
     enqueueMessage('hourly', {
       'HOURLY_TEMPS': weatherData.hourlyTemps,
       'HOURLY_PRECIP': weatherData.hourlyPrecip

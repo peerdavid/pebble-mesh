@@ -42,6 +42,8 @@
 #define PERSIST_KEY_DARK_BG_COLOR 32
 #define PERSIST_KEY_WEATHER_TIMESTAMP 33
 #define PERSIST_KEY_CUSTOM_DATA_TIMESTAMP 34
+#define PERSIST_KEY_SUNRISE_MINUTE 35
+#define PERSIST_KEY_DAYLIGHT_MINUTES 36
 // Keys 40-63 hold the plugin corners (see plugin.c)
 
 // Background color choices. Must match BG_COLOR_ENUM in src/pkjs/index.js.
