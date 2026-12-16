@@ -325,6 +325,19 @@ void draw_quiet_time_icon(GContext *ctx, GRect box) {
 }
 
 // ---------------------------------------------------------------------------
+// Next alarm
+// ---------------------------------------------------------------------------
+
+void draw_alarm_icon(GContext *ctx, GPoint c, int r, GColor color) {
+  const int body = r * 2 / 3;
+  graphics_context_set_fill_color(ctx, color);
+  graphics_fill_circle(ctx, GPoint(c.x, c.y - r / 3), body);                                 // dome
+  graphics_fill_rect(ctx, GRect(c.x - body, c.y - r / 3, 2 * body + 1, r), 0, GCornerNone); // body
+  graphics_fill_rect(ctx, GRect(c.x - r, c.y + body - 1, 2 * r + 1, 2), 0, GCornerNone);    // rim
+  graphics_fill_circle(ctx, GPoint(c.x, c.y + r), 1);                                        // clapper
+}
+
+// ---------------------------------------------------------------------------
 // Battery
 // ---------------------------------------------------------------------------
 

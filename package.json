@@ -97,6 +97,7 @@
       "DAYLIGHT_MINUTES",
       "LEADING_ZERO",
       "SHOW_QUIET_TIME",
+      "NEXT_ALARM",
       "CUSTOM_URL",
       "CUSTOM_REGEX_1",
       "CUSTOM_REGEX_2",

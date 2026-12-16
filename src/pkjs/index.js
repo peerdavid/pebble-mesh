@@ -26,6 +26,7 @@ var config = {
   darkBgColor: 'black', // Background color for dark theme (named enum color)
   leadingZero: true, // 12h time: show 07:30 instead of 7:30
   showQuietTime: true, // Show a small moon while Quiet Time is on
+  nextAlarm: '1', // Next alarm: 0 = off, 1 = next to the date, 2 = bottom
   customUrl: '', // URL to fetch custom data from
   customRegexLine1: '', // regex to extract the big line; empty = whole page is line 1
   customRegexLine2: '' // regex to extract the small line; empty = no second line
@@ -144,6 +145,9 @@ if (localStorage.getItem('LEADING_ZERO') !== null) {
 }
 if (localStorage.getItem('SHOW_QUIET_TIME') !== null) {
   config.showQuietTime = (localStorage.getItem('SHOW_QUIET_TIME') === 'true');
+}
+if (localStorage.getItem('NEXT_ALARM') !== null) {
+  config.nextAlarm = localStorage.getItem('NEXT_ALARM');
 }
 if (localStorage.getItem('CUSTOM_URL') !== null) {
   config.customUrl = localStorage.getItem('CUSTOM_URL');
@@ -626,7 +630,8 @@ function sendConfigToPebble() {
     'LIGHT_BG_COLOR_ENUM': bgColorToWatch(config.lightBgColor),
     'DARK_BG_COLOR_ENUM': bgColorToWatch(config.darkBgColor),
     'LEADING_ZERO': config.leadingZero ? 1 : 0,
-    'SHOW_QUIET_TIME': config.showQuietTime ? 1 : 0
+    'SHOW_QUIET_TIME': config.showQuietTime ? 1 : 0,
+    'NEXT_ALARM': Number(config.nextAlarm)
   });
 }
 
@@ -810,6 +815,13 @@ Pebble.addEventListener('webviewclosed', function(e) {
     config.showQuietTime = dict.SHOW_QUIET_TIME.value;
     localStorage.setItem('SHOW_QUIET_TIME', config.showQuietTime);
     console.log('Show quiet time saved to: ' + config.showQuietTime);
+    layoutChanged = true;
+  }
+
+  if (dict.NEXT_ALARM !== undefined) {
+    config.nextAlarm = dict.NEXT_ALARM.value;
+    localStorage.setItem('NEXT_ALARM', config.nextAlarm);
+    console.log('Next alarm saved to: ' + config.nextAlarm);
     layoutChanged = true;
   }
 
