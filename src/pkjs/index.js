@@ -55,7 +55,7 @@ if (localStorage.getItem('COLOR_THEME')) {
   config.colorTheme = localStorage.getItem('COLOR_THEME');
 }
 if (localStorage.getItem('STEP_GOAL')) {
-  config.stepGoal = parseInt(localStorage.getItem('STEP_GOAL'));
+  config.stepGoal = parseInt(localStorage.getItem('STEP_GOAL')) || config.stepGoal;
 }
 if (localStorage.getItem('TEMPERATURE_UNIT')) {
   config.temperatureUnit = localStorage.getItem('TEMPERATURE_UNIT');
@@ -163,6 +163,7 @@ function getCoordinatesForCityAndFetchWeather(cityName) {
             weatherData.location = config.location + ' Not Found';
             weatherData.temperature = 'N/A';
             weatherData.condition = -1;
+            sendDataToPebble();
           }
         } catch (e) {
           console.log('Geocoding JSON parse error: ' + e.message);
@@ -683,7 +684,7 @@ Pebble.addEventListener('webviewclosed', function(e) {
   }
   
   if (dict.STEP_GOAL) {
-    config.stepGoal = parseInt(dict.STEP_GOAL.value);
+    config.stepGoal = parseInt(dict.STEP_GOAL.value) || 10000; // field left empty
     localStorage.setItem('STEP_GOAL', config.stepGoal);
     console.log('Step goal saved to: ' + config.stepGoal);
     layoutChanged = true;
