@@ -396,6 +396,7 @@ function getWeatherData(latitude, longitude) {
             }
 
             console.log('Temperature: ' + weatherData.temperature + ', Weather code: ' + weatherData.condition + ', is_day: ' + isDay);
+            localStorage.setItem('WEATHER_LAST_UPDATE', Date.now());
             sendDataToPebble();
           } else {
             console.log('Invalid weather response format - no current_weather');
@@ -567,11 +568,10 @@ function enqueueMessage(label, message, onGiveUp) {
   }
 }
 
-// Function to send data to Pebble in smaller chunks
-function sendDataToPebble() {
-  console.log('Queueing data for pebble.');
+// Sends the settings (all small integers)
+function sendConfigToPebble() {
+  console.log('Queueing config for pebble.');
 
-  // Message 1: Config settings (all small integers)
   enqueueMessage('config', {
     'COLOR_THEME': colorThemeStrToInt(config.colorTheme),
     'STEP_GOAL': config.stepGoal,
@@ -592,11 +592,16 @@ function sendDataToPebble() {
     'LIGHT_BG_COLOR_ENUM': BG_COLOR_ENUM[config.lightBgColor],
     'DARK_BG_COLOR_ENUM': BG_COLOR_ENUM[config.darkBgColor]
   });
+}
 
-  // Message 2: Weather data + forecast
-  // Skip when we only have placeholder data (e.g. right after app start), so a
-  // pending push never overwrites the live weather already on the watch.
+// Sends settings and weather in smaller chunks. Only call this with weather
+// that was just fetched: the watch takes whatever arrives as live weather, so
+// an old value (or the 'Error' of a failed request) would replace a good one.
+function sendDataToPebble() {
+  sendConfigToPebble();
+
   if (weatherData.location !== 'Loading...') {
+    // Not delivered: fetch again as soon as the watch is back
     enqueueMessage('weather', {
       'WEATHER_TEMPERATURE': weatherData.temperature,
       'WEATHER_LOCATION': weatherData.location,
@@ -608,7 +613,7 @@ function sendDataToPebble() {
       'FORECAST_CONDITION_1': weatherData.forecast[0].condition,
       'FORECAST_CONDITION_2': weatherData.forecast[1].condition,
       'FORECAST_CONDITION_3': weatherData.forecast[2].condition
-    });
+    }, function() { localStorage.removeItem('WEATHER_LAST_UPDATE'); });
     enqueueMessage('hourly', {
       'HOURLY_TEMPS': weatherData.hourlyTemps,
       'HOURLY_PRECIP': weatherData.hourlyPrecip
@@ -656,8 +661,8 @@ Pebble.addEventListener('webviewclosed', function(e) {
   console.log('Configuration received: ' + JSON.stringify(dict));
   var layoutChanged = false;
 
-  // Update all config values first before any sendDataToPebble() calls,
-  // since AppMessage can only handle one in-flight message at a time.
+  // Update all config values first before sending anything, since AppMessage
+  // can only handle one in-flight message at a time.
   if (dict.DISCONNECT_POSITION) {
     config.disconnectPosition = parseInt(dict.DISCONNECT_POSITION.value);
     localStorage.setItem('DISCONNECT_POSITION', config.disconnectPosition);
@@ -668,7 +673,6 @@ Pebble.addEventListener('webviewclosed', function(e) {
     config.location = dict.WEATHER_LOCATION_CONFIG.value || ''; // Empty string for GPS
     localStorage.setItem('WEATHER_LOCATION_CONFIG', config.location);
     console.log('Location saved to: "' + config.location + '" (empty = GPS)');
-    fetchWeatherForLocation();
   }
   
   if (dict.COLOR_THEME) {
@@ -689,7 +693,6 @@ Pebble.addEventListener('webviewclosed', function(e) {
     config.temperatureUnit = dict.TEMPERATURE_UNIT.value;
     localStorage.setItem('TEMPERATURE_UNIT', config.temperatureUnit);
     console.log('Temperature unit saved to: ' + config.temperatureUnit);
-    fetchWeatherForLocation(); // Fetch weather again with new unit
   }
 
   if (dict.ENABLE_ANIMATIONS) {
@@ -806,14 +809,14 @@ Pebble.addEventListener('webviewclosed', function(e) {
   });
   if (layoutChanged) {
     console.log('Layout saved: ' + config.layoutUpperLeft + ',' + config.layoutUpperRight + ',' + config.layoutLowerLeft + ',' + config.layoutLowerRight);
-    sendDataToPebble();
+    sendConfigToPebble();
     startPlugins();
   }
-
+  fetchWeatherForLocation(); // once, with the new location and unit
 });
 
 // Subscribe the corners that show plugin values. Plugins push their own
-// updates, so they don't need the 30 minute timer.
+// updates, so they don't need the periodic update.
 function startPlugins() {
   plugins.start([
     config.layoutUpperLeft,
@@ -823,20 +826,33 @@ function startPlugins() {
   ], enqueueMessage);
 }
 
-// Update weather/custom data every 30 minutes
-setInterval(function() {
-  console.log('Periodic update (30min timer)');
-  fetchWeatherForLocation();
-  if (isCustomDataNeeded()) fetchCustomUrl();
-}, 30 * 60 * 1000);
+// Update weather/custom data every 30 minutes, counted from the last weather
+// that was received. The phone app restarts this script whenever the watch
+// reconnects: a timer that starts over each time would let the weather get far
+// older than that, or never update it at all on a shaky connection.
+var UPDATE_INTERVAL_MS = 30 * 60 * 1000;
+
+function periodicUpdate() {
+  var lastUpdate = Number(localStorage.getItem('WEATHER_LAST_UPDATE')) || 0;
+  var wait = lastUpdate + UPDATE_INTERVAL_MS - Date.now();
+  if (wait <= 0 || wait > UPDATE_INTERVAL_MS) { // due, or the clock was changed
+    console.log('Periodic update');
+    fetchWeatherForLocation();
+    if (isCustomDataNeeded()) fetchCustomUrl();
+    wait = UPDATE_INTERVAL_MS;
+  }
+  setTimeout(periodicUpdate, wait);
+}
 
 
 // Handle Pebble ready event
 Pebble.addEventListener('ready', function() {
   console.log('PebbleKit JS ready!');
   // Push layout/config to watch immediately so panels are correct before data arrives
-  sendDataToPebble();
+  sendConfigToPebble();
   startPlugins();
+  // A bit later, as a watchface that just started asks for the weather itself
+  setTimeout(periodicUpdate, 10 * 1000);
 });
 
 
