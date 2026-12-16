@@ -702,8 +702,12 @@ static void save_forecast_visible(bool visible) {
 }
 
 void weather_forecast_show() {
-  // If visible (and not mid-animation), dismiss
-  if (s_is_visible && !s_is_animating) {
+  // Ignore flicks while the bars slide. Restarting the animation would leave
+  // the first hide timer running, which later flashes the bars up once more.
+  if (s_is_animating) return;
+
+  // If visible, dismiss
+  if (s_is_visible) {
     if (s_hide_timer) {
       app_timer_cancel(s_hide_timer);
       s_hide_timer = NULL;
