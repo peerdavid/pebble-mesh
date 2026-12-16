@@ -55,7 +55,7 @@ if (localStorage.getItem('COLOR_THEME')) {
   config.colorTheme = localStorage.getItem('COLOR_THEME');
 }
 if (localStorage.getItem('STEP_GOAL')) {
-  config.stepGoal = parseInt(localStorage.getItem('STEP_GOAL'));
+  config.stepGoal = parseInt(localStorage.getItem('STEP_GOAL')) || config.stepGoal;
 }
 if (localStorage.getItem('TEMPERATURE_UNIT')) {
   config.temperatureUnit = localStorage.getItem('TEMPERATURE_UNIT');
@@ -163,6 +163,7 @@ function getCoordinatesForCityAndFetchWeather(cityName) {
             weatherData.location = config.location + ' Not Found';
             weatherData.temperature = 'N/A';
             weatherData.condition = -1;
+            sendDataToPebble();
           }
         } catch (e) {
           console.log('Geocoding JSON parse error: ' + e.message);
@@ -302,26 +303,23 @@ function getReverseGeocodingAndFetchWeather(latitude, longitude) {
   xhr.send();
 }
 
+// Open-Meteo returns sunrise/sunset in the local time of the location, without
+// an offset. Convert to a real point in time, so that it is also correct for a
+// fixed city in another time zone.
+function parseLocationTime(str, utcOffsetSeconds) {
+  return new Date(Date.parse(str + ':00Z') - utcOffsetSeconds * 1000);
+}
+
 // Function to get weather data from Open-Meteo API
 function getWeatherData(latitude, longitude) {
-  // Request sunrise and sunset for today, along with current weather and hourly forecast
-  var now = new Date();
-  var yyyy = now.getUTCFullYear();
-  var mm = String(now.getUTCMonth() + 1).padStart(2, '0');
-  var dd = String(now.getUTCDate()).padStart(2, '0');
-  var today = yyyy + '-' + mm + '-' + dd;
-  // Get day after tomorrow for daily forecast (now, +1d, +2d)
-  var dayAfterTomorrow = new Date(now);
-  dayAfterTomorrow.setDate(dayAfterTomorrow.getDate() + 2);
-  var yyyy2 = dayAfterTomorrow.getUTCFullYear();
-  var mm2 = String(dayAfterTomorrow.getUTCMonth() + 1).padStart(2, '0');
-  var dd2 = String(dayAfterTomorrow.getUTCDate()).padStart(2, '0');
-  var endDate = yyyy2 + '-' + mm2 + '-' + dd2;
+  // Request sunrise and sunset for today, along with current weather and hourly
+  // forecast for 3 days (today, +1d, +2d). Let the API decide what "today" is:
+  // the UTC date is already tomorrow during the evening in the Americas.
   var url = 'https://api.open-meteo.com/v1/forecast?latitude=' +
             latitude + '&longitude=' + longitude +
             '&current_weather=true&temperature_unit=' + config.temperatureUnit + '&windspeed_unit=kmh' +
             '&hourly=temperature_2m,weather_code,precipitation_probability' +
-            '&daily=sunrise,sunset,weather_code,temperature_2m_max&timezone=auto&start_date=' + today + '&end_date=' + endDate;
+            '&daily=sunrise,sunset,weather_code,temperature_2m_max&timezone=auto&forecast_days=3';
 
   console.log('Fetching weather from: ' + url);
 
@@ -345,8 +343,9 @@ function getWeatherData(latitude, longitude) {
             try {
               var sunrise = null, sunset = null;
               if (response.daily && response.daily.sunrise && response.daily.sunset) {
-                sunrise = new Date(response.daily.sunrise[0]);
-                sunset = new Date(response.daily.sunset[0]);
+                var utcOffset = response.utc_offset_seconds || 0;
+                sunrise = parseLocationTime(response.daily.sunrise[0], utcOffset);
+                sunset = parseLocationTime(response.daily.sunset[0], utcOffset);
                 var nowLocal = new Date();
                 isDay = (nowLocal >= sunrise && nowLocal < sunset);
               }
@@ -360,8 +359,6 @@ function getWeatherData(latitude, longitude) {
             // Extract forecast: now (current), tomorrow (daily), day after (daily)
             try {
               if (response.hourly && response.hourly.time && response.hourly.temperature_2m && response.hourly.weather_code) {
-                var nowLocal = new Date();
-
                 // Slot 0: Current weather (now)
                 weatherData.forecast[0].temp = Math.round(response.current_weather.temperature);
                 weatherData.forecast[0].condition = response.current_weather.weathercode || 0;
@@ -381,25 +378,13 @@ function getWeatherData(latitude, longitude) {
                             ' +1d=' + weatherData.forecast[1].temp + '/' + weatherData.forecast[1].condition +
                             ' +2d=' + weatherData.forecast[2].temp + '/' + weatherData.forecast[2].condition);
 
-                // Extract 24 hours of today's data for the bottom bar graph (hours 0-23)
+                // Extract 24 hours of today's data for the bottom bar graph (hours
+                // 0-23). The hourly data starts at today's midnight.
                 var hourlyTemps = [];
                 var hourlyPrecip = [];
-                // Today's midnight
-                var todayMidnight = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate(), 0, 0, 0);
                 for (var h = 0; h < 24; h++) {
-                  var hTarget = new Date(todayMidnight.getTime() + h * 3600 * 1000);
-                  var hBestIdx = 0;
-                  var hBestDiff = Infinity;
-                  for (var hi2 = 0; hi2 < response.hourly.time.length; hi2++) {
-                    var ht = new Date(response.hourly.time[hi2]);
-                    var hd = Math.abs(ht.getTime() - hTarget.getTime());
-                    if (hd < hBestDiff) {
-                      hBestDiff = hd;
-                      hBestIdx = hi2;
-                    }
-                  }
-                  hourlyTemps.push(Math.round(response.hourly.temperature_2m[hBestIdx]));
-                  var precip = (response.hourly.precipitation_probability && response.hourly.precipitation_probability[hBestIdx]) || 0;
+                  hourlyTemps.push(Math.round(response.hourly.temperature_2m[h]));
+                  var precip = (response.hourly.precipitation_probability && response.hourly.precipitation_probability[h]) || 0;
                   hourlyPrecip.push(Math.round(precip));
                 }
                 weatherData.hourlyTemps = hourlyTemps.join(',');
@@ -412,6 +397,7 @@ function getWeatherData(latitude, longitude) {
             }
 
             console.log('Temperature: ' + weatherData.temperature + ', Weather code: ' + weatherData.condition + ', is_day: ' + isDay);
+            localStorage.setItem('WEATHER_LAST_UPDATE', Date.now());
             sendDataToPebble();
           } else {
             console.log('Invalid weather response format - no current_weather');
@@ -583,11 +569,10 @@ function enqueueMessage(label, message, onGiveUp) {
   }
 }
 
-// Function to send data to Pebble in smaller chunks
-function sendDataToPebble() {
-  console.log('Queueing data for pebble.');
+// Sends the settings (all small integers)
+function sendConfigToPebble() {
+  console.log('Queueing config for pebble.');
 
-  // Message 1: Config settings (all small integers)
   enqueueMessage('config', {
     'COLOR_THEME': colorThemeStrToInt(config.colorTheme),
     'STEP_GOAL': config.stepGoal,
@@ -608,11 +593,16 @@ function sendDataToPebble() {
     'LIGHT_BG_COLOR_ENUM': BG_COLOR_ENUM[config.lightBgColor],
     'DARK_BG_COLOR_ENUM': BG_COLOR_ENUM[config.darkBgColor]
   });
+}
 
-  // Message 2: Weather data + forecast
-  // Skip when we only have placeholder data (e.g. right after app start), so a
-  // pending push never overwrites the live weather already on the watch.
+// Sends settings and weather in smaller chunks. Only call this with weather
+// that was just fetched: the watch takes whatever arrives as live weather, so
+// an old value (or the 'Error' of a failed request) would replace a good one.
+function sendDataToPebble() {
+  sendConfigToPebble();
+
   if (weatherData.location !== 'Loading...') {
+    // Not delivered: fetch again as soon as the watch is back
     enqueueMessage('weather', {
       'WEATHER_TEMPERATURE': weatherData.temperature,
       'WEATHER_LOCATION': weatherData.location,
@@ -624,7 +614,7 @@ function sendDataToPebble() {
       'FORECAST_CONDITION_1': weatherData.forecast[0].condition,
       'FORECAST_CONDITION_2': weatherData.forecast[1].condition,
       'FORECAST_CONDITION_3': weatherData.forecast[2].condition
-    });
+    }, function() { localStorage.removeItem('WEATHER_LAST_UPDATE'); });
     enqueueMessage('hourly', {
       'HOURLY_TEMPS': weatherData.hourlyTemps,
       'HOURLY_PRECIP': weatherData.hourlyPrecip
@@ -672,8 +662,8 @@ Pebble.addEventListener('webviewclosed', function(e) {
   console.log('Configuration received: ' + JSON.stringify(dict));
   var layoutChanged = false;
 
-  // Update all config values first before any sendDataToPebble() calls,
-  // since AppMessage can only handle one in-flight message at a time.
+  // Update all config values first before sending anything, since AppMessage
+  // can only handle one in-flight message at a time.
   if (dict.DISCONNECT_POSITION) {
     config.disconnectPosition = parseInt(dict.DISCONNECT_POSITION.value);
     localStorage.setItem('DISCONNECT_POSITION', config.disconnectPosition);
@@ -684,7 +674,6 @@ Pebble.addEventListener('webviewclosed', function(e) {
     config.location = dict.WEATHER_LOCATION_CONFIG.value || ''; // Empty string for GPS
     localStorage.setItem('WEATHER_LOCATION_CONFIG', config.location);
     console.log('Location saved to: "' + config.location + '" (empty = GPS)');
-    fetchWeatherForLocation();
   }
   
   if (dict.COLOR_THEME) {
@@ -695,7 +684,7 @@ Pebble.addEventListener('webviewclosed', function(e) {
   }
   
   if (dict.STEP_GOAL) {
-    config.stepGoal = parseInt(dict.STEP_GOAL.value);
+    config.stepGoal = parseInt(dict.STEP_GOAL.value) || 10000; // field left empty
     localStorage.setItem('STEP_GOAL', config.stepGoal);
     console.log('Step goal saved to: ' + config.stepGoal);
     layoutChanged = true;
@@ -705,7 +694,6 @@ Pebble.addEventListener('webviewclosed', function(e) {
     config.temperatureUnit = dict.TEMPERATURE_UNIT.value;
     localStorage.setItem('TEMPERATURE_UNIT', config.temperatureUnit);
     console.log('Temperature unit saved to: ' + config.temperatureUnit);
-    fetchWeatherForLocation(); // Fetch weather again with new unit
   }
 
   if (dict.ENABLE_ANIMATIONS) {
@@ -822,14 +810,14 @@ Pebble.addEventListener('webviewclosed', function(e) {
   });
   if (layoutChanged) {
     console.log('Layout saved: ' + config.layoutUpperLeft + ',' + config.layoutUpperRight + ',' + config.layoutLowerLeft + ',' + config.layoutLowerRight);
-    sendDataToPebble();
+    sendConfigToPebble();
     startPlugins();
   }
-
+  fetchWeatherForLocation(); // once, with the new location and unit
 });
 
 // Subscribe the corners that show plugin values. Plugins push their own
-// updates, so they don't need the 30 minute timer.
+// updates, so they don't need the periodic update.
 function startPlugins() {
   plugins.start([
     config.layoutUpperLeft,
@@ -839,20 +827,33 @@ function startPlugins() {
   ], enqueueMessage);
 }
 
-// Update weather/custom data every 30 minutes
-setInterval(function() {
-  console.log('Periodic update (30min timer)');
-  fetchWeatherForLocation();
-  if (isCustomDataNeeded()) fetchCustomUrl();
-}, 30 * 60 * 1000);
+// Update weather/custom data every 30 minutes, counted from the last weather
+// that was received. The phone app restarts this script whenever the watch
+// reconnects: a timer that starts over each time would let the weather get far
+// older than that, or never update it at all on a shaky connection.
+var UPDATE_INTERVAL_MS = 30 * 60 * 1000;
+
+function periodicUpdate() {
+  var lastUpdate = Number(localStorage.getItem('WEATHER_LAST_UPDATE')) || 0;
+  var wait = lastUpdate + UPDATE_INTERVAL_MS - Date.now();
+  if (wait <= 0 || wait > UPDATE_INTERVAL_MS) { // due, or the clock was changed
+    console.log('Periodic update');
+    fetchWeatherForLocation();
+    if (isCustomDataNeeded()) fetchCustomUrl();
+    wait = UPDATE_INTERVAL_MS;
+  }
+  setTimeout(periodicUpdate, wait);
+}
 
 
 // Handle Pebble ready event
 Pebble.addEventListener('ready', function() {
   console.log('PebbleKit JS ready!');
   // Push layout/config to watch immediately so panels are correct before data arrives
-  sendDataToPebble();
+  sendConfigToPebble();
   startPlugins();
+  // A bit later, as a watchface that just started asks for the weather itself
+  setTimeout(periodicUpdate, 10 * 1000);
 });
 
 
