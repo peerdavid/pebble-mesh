@@ -47,6 +47,38 @@ function isValidBgColor(name) {
   return BG_COLOR_ENUM[name] !== undefined;
 }
 
+// Color watches use a color picker instead of the named colors. A picked color
+// is stored as '#rrggbb', next to the names in the same setting.
+var BG_COLOR_HEX = {
+  white: 0xFFFFFF,
+  black: 0x000000,
+  red: 0xFF0000,
+  green: 0x00FF00,
+  blue: 0x0000FF,
+  yellow: 0xFFFF00,
+  gray: 0xAAAAAA
+};
+
+function isPickedBgColor(value) {
+  return /^#[0-9a-f]{6}$/.test(value || '');
+}
+
+function pickedBgColor(rgb) {
+  return '#' + ('000000' + Number(rgb).toString(16)).slice(-6);
+}
+
+function bgColorToRgb(value) {
+  return isPickedBgColor(value) ? parseInt(value.substring(1), 16) : BG_COLOR_HEX[value];
+}
+
+// The watch takes either a BgColor enum value or, for a picked color, the
+// color itself as a GColor8 byte (0b11rrggbb, so always above the enum).
+function bgColorToWatch(value) {
+  if (!isPickedBgColor(value)) return BG_COLOR_ENUM[value];
+  var rgb = bgColorToRgb(value);
+  return 0xC0 | ((rgb >> 22) & 3) << 4 | ((rgb >> 14) & 3) << 2 | ((rgb >> 6) & 3);
+}
+
 // Load saved configuration
 if (localStorage.getItem('WEATHER_LOCATION_CONFIG')) {
   config.location = localStorage.getItem('WEATHER_LOCATION_CONFIG');
@@ -99,12 +131,12 @@ if (localStorage.getItem('DARK_SHOW_BORDER') !== null) {
 if (localStorage.getItem('VIBRATE_ON_DISCONNECT') !== null) {
   config.vibrateOnDisconnect = (localStorage.getItem('VIBRATE_ON_DISCONNECT') === 'true');
 }
-if (isValidBgColor(localStorage.getItem('LIGHT_BG_COLOR_ENUM'))) {
-  config.lightBgColor = localStorage.getItem('LIGHT_BG_COLOR_ENUM');
-}
-if (isValidBgColor(localStorage.getItem('DARK_BG_COLOR_ENUM'))) {
-  config.darkBgColor = localStorage.getItem('DARK_BG_COLOR_ENUM');
-}
+['LIGHT', 'DARK'].forEach(function(theme) {
+  var saved = localStorage.getItem(theme + '_BG_COLOR_ENUM');
+  if (isValidBgColor(saved) || isPickedBgColor(saved)) {
+    config[theme.toLowerCase() + 'BgColor'] = saved;
+  }
+});
 if (localStorage.getItem('CUSTOM_URL') !== null) {
   config.customUrl = localStorage.getItem('CUSTOM_URL');
 }
@@ -583,8 +615,8 @@ function sendConfigToPebble() {
     'LIGHT_SHOW_BACKGROUND': config.lightShowBackground ? 1 : 0,
     'DARK_SHOW_BORDER': config.darkShowBorder ? 1 : 0,
     'VIBRATE_ON_DISCONNECT': config.vibrateOnDisconnect ? 1 : 0,
-    'LIGHT_BG_COLOR_ENUM': BG_COLOR_ENUM[config.lightBgColor],
-    'DARK_BG_COLOR_ENUM': BG_COLOR_ENUM[config.darkBgColor]
+    'LIGHT_BG_COLOR_ENUM': bgColorToWatch(config.lightBgColor),
+    'DARK_BG_COLOR_ENUM': bgColorToWatch(config.darkBgColor)
   });
 }
 
@@ -742,6 +774,21 @@ Pebble.addEventListener('webviewclosed', function(e) {
     layoutChanged = true;
   }
 
+  // Color watches show a color picker instead of the named colors
+  if (dict.LIGHT_BG_COLOR_RGB !== undefined) {
+    config.lightBgColor = pickedBgColor(dict.LIGHT_BG_COLOR_RGB.value);
+    localStorage.setItem('LIGHT_BG_COLOR_ENUM', config.lightBgColor);
+    console.log('Light background color saved to: ' + config.lightBgColor);
+    layoutChanged = true;
+  }
+
+  if (dict.DARK_BG_COLOR_RGB !== undefined) {
+    config.darkBgColor = pickedBgColor(dict.DARK_BG_COLOR_RGB.value);
+    localStorage.setItem('DARK_BG_COLOR_ENUM', config.darkBgColor);
+    console.log('Dark background color saved to: ' + config.darkBgColor);
+    layoutChanged = true;
+  }
+
   if (dict.VIBRATE_ON_DISCONNECT !== undefined) {
     config.vibrateOnDisconnect = dict.VIBRATE_ON_DISCONNECT.value;
     localStorage.setItem('VIBRATE_ON_DISCONNECT', config.vibrateOnDisconnect);
@@ -871,5 +918,11 @@ Pebble.addEventListener('showConfiguration', function() {
   // Offer the installed plugins' values as corner choices (no-op on phone
   // apps without plugin support).
   clay.config = plugins.extendClayConfig(clayConfig);
+  // Start the color pickers at the colors in use (also those chosen by name in
+  // an older version)
+  clay.setSettings({
+    'LIGHT_BG_COLOR_RGB': bgColorToRgb(config.lightBgColor),
+    'DARK_BG_COLOR_RGB': bgColorToRgb(config.darkBgColor)
+  });
   Pebble.openURL(clay.generateUrl());
 });

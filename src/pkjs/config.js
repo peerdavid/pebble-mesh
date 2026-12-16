@@ -80,20 +80,12 @@ module.exports = [
         "defaultValue": true
       },
       {
-        "type": "select",
-        "messageKey": "LIGHT_BG_COLOR_ENUM",
+        "type": "color",
+        "messageKey": "LIGHT_BG_COLOR_RGB",
         "label": "Background Color",
-        "defaultValue": "white",
-        "capabilities": ["COLOR"],
-        "options": [
-          { "label": "White", "value": "white" },
-          { "label": "Black", "value": "black" },
-          { "label": "Red", "value": "red" },
-          { "label": "Green", "value": "green" },
-          { "label": "Blue", "value": "blue" },
-          { "label": "Yellow", "value": "yellow" },
-          { "label": "Gray", "value": "gray" }
-        ]
+        "defaultValue": "FFFFFF",
+        "sunlight": true,
+        "capabilities": ["COLOR"]
       },
       {
         "type": "select",
@@ -119,20 +111,12 @@ module.exports = [
         "defaultValue": true
       },
       {
-        "type": "select",
-        "messageKey": "DARK_BG_COLOR_ENUM",
+        "type": "color",
+        "messageKey": "DARK_BG_COLOR_RGB",
         "label": "Background Color",
-        "defaultValue": "black",
-        "capabilities": ["COLOR"],
-        "options": [
-          { "label": "White", "value": "white" },
-          { "label": "Black", "value": "black" },
-          { "label": "Red", "value": "red" },
-          { "label": "Green", "value": "green" },
-          { "label": "Blue", "value": "blue" },
-          { "label": "Yellow", "value": "yellow" },
-          { "label": "Gray", "value": "gray" }
-        ]
+        "defaultValue": "000000",
+        "sunlight": true,
+        "capabilities": ["COLOR"]
       },
       {
         "type": "select",

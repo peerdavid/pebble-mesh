@@ -71,6 +71,9 @@ static int get_active_bg_color() {
 GColor get_background_color() {
   int color = get_active_bg_color();
 #if defined(PBL_COLOR)
+  if (color >= BG_COLOR_PICKED_MIN) {
+    return (GColor) { .argb = (uint8_t)color };
+  }
   switch (color) {
     case BG_COLOR_WHITE:  return GColorWhite;
     case BG_COLOR_BLACK:  return GColorBlack;
@@ -281,6 +284,11 @@ void save_bg_colors_to_storage() {
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved background colors to storage: %d / %d", s_light_bg_color, s_dark_bg_color);
 }
 
+static bool is_valid_bg_color(int color) {
+  return (color >= BG_COLOR_WHITE && color <= BG_COLOR_GRAY) ||
+         (color >= BG_COLOR_PICKED_MIN && color <= 0xFF);
+}
+
 void load_bg_colors_from_storage() {
   if (persist_exists(PERSIST_KEY_LIGHT_BG_COLOR)) {
     s_light_bg_color = persist_read_int(PERSIST_KEY_LIGHT_BG_COLOR);
@@ -288,10 +296,10 @@ void load_bg_colors_from_storage() {
   if (persist_exists(PERSIST_KEY_DARK_BG_COLOR)) {
     s_dark_bg_color = persist_read_int(PERSIST_KEY_DARK_BG_COLOR);
   }
-  if (s_light_bg_color < BG_COLOR_WHITE || s_light_bg_color > BG_COLOR_GRAY) {
+  if (!is_valid_bg_color(s_light_bg_color)) {
     s_light_bg_color = BG_COLOR_WHITE;
   }
-  if (s_dark_bg_color < BG_COLOR_WHITE || s_dark_bg_color > BG_COLOR_GRAY) {
+  if (!is_valid_bg_color(s_dark_bg_color)) {
     s_dark_bg_color = BG_COLOR_BLACK;
   }
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Loaded background colors from storage: %d / %d", s_light_bg_color, s_dark_bg_color);

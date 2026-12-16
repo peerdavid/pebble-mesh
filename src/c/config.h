@@ -47,7 +47,10 @@
 // Keys 40-63 hold the plugin corners (see plugin.c)
 
 // Background color choices. Must match BG_COLOR_ENUM in src/pkjs/index.js.
-// The settings UI only offers WHITE, BLACK and GRAY on BW platforms.
+// The settings UI only offers WHITE, BLACK and GRAY on BW platforms. Color
+// platforms have a color picker: a picked color is stored as its GColor8 byte,
+// which is always >= BG_COLOR_PICKED_MIN and so never collides with the enum.
+#define BG_COLOR_PICKED_MIN 0xC0
 typedef enum {
   BG_COLOR_WHITE = 0,
   BG_COLOR_BLACK = 1,
