@@ -352,8 +352,9 @@ void draw_quiet_time_icon(GContext *ctx, GRect box) {
 // ---------------------------------------------------------------------------
 
 // The bell of the PebbleOS notifications (Generic_notification in
-// pebble-dev/iconography), with a bigger, centered clapper. Pixel by pixel, as scaled paths get blurry at this
-// size. One row per line, the leftmost pixel is the highest bit.
+// pebble-dev/iconography), with a bigger, centered clapper. Pixel by pixel, as
+// scaled paths get blurry at this size. One row per line, the leftmost pixel is
+// the highest bit.
 static const uint16_t s_alarm_rows[ALARM_ICON_HEIGHT] = {
   0x01C0,  // ......###......
   0x01C0,  // ......###......
