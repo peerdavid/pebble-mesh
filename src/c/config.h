@@ -44,6 +44,7 @@
 #define PERSIST_KEY_CUSTOM_DATA_TIMESTAMP 34
 #define PERSIST_KEY_SUNRISE_MINUTE 35
 #define PERSIST_KEY_DAYLIGHT_MINUTES 36
+#define PERSIST_KEY_LEADING_ZERO 37
 #define PERSIST_KEY_SHOW_QUIET_TIME 38
 // Keys 40-63 hold the plugin corners (see plugin.c)
 
@@ -141,6 +142,7 @@ extern int s_dark_show_border; // 1 = show border in dark theme, 0 = hide
 extern int s_vibrate_on_disconnect; // 1 = vibrate on connect/disconnect, 0 = disabled
 extern int s_light_bg_color; // Background color for light theme (BgColor enum)
 extern int s_dark_bg_color; // Background color for dark theme (BgColor enum)
+extern int s_leading_zero; // 1 = 07:30, 0 = 7:30 (12h clock only)
 extern int s_show_quiet_time; // 1 = show a small moon while Quiet Time is on
 extern char s_custom_line1[33]; // Extracted first line (large font)
 extern char s_custom_line2[33]; // Extracted second line (small font), empty = single line
@@ -177,6 +179,8 @@ void save_vibrate_on_disconnect_to_storage();
 void load_vibrate_on_disconnect_from_storage();
 void save_bg_colors_to_storage();
 void load_bg_colors_from_storage();
+void save_leading_zero_to_storage();
+void load_leading_zero_from_storage();
 void save_show_quiet_time_to_storage();
 void load_show_quiet_time_from_storage();
 void save_custom_lines_to_storage();

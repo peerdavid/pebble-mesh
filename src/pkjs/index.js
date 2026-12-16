@@ -24,6 +24,7 @@ var config = {
   vibrateOnDisconnect: false, // Vibrate on connect/disconnect
   lightBgColor: 'white', // Background color for light theme (named enum color)
   darkBgColor: 'black', // Background color for dark theme (named enum color)
+  leadingZero: true, // 12h time: show 07:30 instead of 7:30
   showQuietTime: true, // Show a small moon while Quiet Time is on
   customUrl: '', // URL to fetch custom data from
   customRegexLine1: '', // regex to extract the big line; empty = whole page is line 1
@@ -138,6 +139,9 @@ if (localStorage.getItem('VIBRATE_ON_DISCONNECT') !== null) {
     config[theme.toLowerCase() + 'BgColor'] = saved;
   }
 });
+if (localStorage.getItem('LEADING_ZERO') !== null) {
+  config.leadingZero = (localStorage.getItem('LEADING_ZERO') === 'true');
+}
 if (localStorage.getItem('SHOW_QUIET_TIME') !== null) {
   config.showQuietTime = (localStorage.getItem('SHOW_QUIET_TIME') === 'true');
 }
@@ -621,6 +625,7 @@ function sendConfigToPebble() {
     'VIBRATE_ON_DISCONNECT': config.vibrateOnDisconnect ? 1 : 0,
     'LIGHT_BG_COLOR_ENUM': bgColorToWatch(config.lightBgColor),
     'DARK_BG_COLOR_ENUM': bgColorToWatch(config.darkBgColor),
+    'LEADING_ZERO': config.leadingZero ? 1 : 0,
     'SHOW_QUIET_TIME': config.showQuietTime ? 1 : 0
   });
 }
@@ -791,6 +796,13 @@ Pebble.addEventListener('webviewclosed', function(e) {
     config.darkBgColor = pickedBgColor(dict.DARK_BG_COLOR_RGB.value);
     localStorage.setItem('DARK_BG_COLOR_ENUM', config.darkBgColor);
     console.log('Dark background color saved to: ' + config.darkBgColor);
+    layoutChanged = true;
+  }
+
+  if (dict.LEADING_ZERO !== undefined) {
+    config.leadingZero = dict.LEADING_ZERO.value;
+    localStorage.setItem('LEADING_ZERO', config.leadingZero);
+    console.log('Leading zero saved to: ' + config.leadingZero);
     layoutChanged = true;
   }
 

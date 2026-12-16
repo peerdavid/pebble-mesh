@@ -18,6 +18,7 @@ int s_dark_show_border = 1; // 1 = show border in dark theme, 0 = hide
 int s_vibrate_on_disconnect = 0; // 0 = disabled, 1 = vibrate on connect/disconnect
 int s_light_bg_color = BG_COLOR_WHITE; // Background color for light theme (BgColor enum)
 int s_dark_bg_color = BG_COLOR_BLACK; // Background color for dark theme (BgColor enum)
+int s_leading_zero = 1; // 1 = 07:30, 0 = 7:30 (12h clock only)
 int s_show_quiet_time = 1; // 1 = show a small moon while Quiet Time is on
 
 InfoLayer s_info_layers[NUM_INFO_LAYERS];
@@ -318,6 +319,17 @@ void load_vibrate_on_disconnect_from_storage() {
   } else {
     s_vibrate_on_disconnect = 0; // Default to disabled
     APP_LOG(APP_LOG_LEVEL_DEBUG, "No vibrate on disconnect preference found, using default disabled");
+  }
+}
+
+void save_leading_zero_to_storage() {
+  persist_write_int(PERSIST_KEY_LEADING_ZERO, s_leading_zero);
+  APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved leading zero to storage: %d", s_leading_zero);
+}
+
+void load_leading_zero_from_storage() {
+  if (persist_exists(PERSIST_KEY_LEADING_ZERO)) {
+    s_leading_zero = persist_read_int(PERSIST_KEY_LEADING_ZERO);
   }
 }
 

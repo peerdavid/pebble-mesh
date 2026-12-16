@@ -66,6 +66,13 @@ module.exports = [
         "defaultValue": true
       },
       {
+        "type": "toggle",
+        "messageKey": "LEADING_ZERO",
+        "label": "Leading Zero",
+        "description": "Turn off to show 7:30 instead of 07:30. Only for the 12-hour clock.",
+        "defaultValue": true
+      },
+      {
         "type": "input",
         "messageKey": "DATE_FORMAT",
         "label": "Date Format or Static Text",

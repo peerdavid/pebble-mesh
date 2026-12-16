@@ -25,7 +25,6 @@ static Layer *s_quiet_time_layer;
 #define GRID_SIZE 8
 #define CROSS_SIZE 0
 
-#define ANIMATION_FRAMES 5 // number of screen refreshes for the time type-in
 #define ANIMATION_RATE_MS 100 // interval between type-in refreshes
 #define ANIMATION_FIRST_DELAY_MS 300 // beat before type-in starts, so the time is briefly visible
 
@@ -45,7 +44,7 @@ static uint32_t s_last_tap_time = 0;
 
 // Animation
 static AppTimer *s_animation_timer = NULL;
-static int s_animation_refreshes_left = 0; // ANIMATION_FRAMES down to 0
+static int s_animation_refreshes_left = 0; // characters of the time still to type
 static bool s_last_was_dark = false;
 static bool s_last_was_quiet = false;
 
@@ -358,6 +357,17 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     }
   }
 
+  // Read leading zero
+  Tuple *leading_zero_tuple = dict_find(iterator, MESSAGE_KEY_LEADING_ZERO);
+  if (leading_zero_tuple) {
+    int new_val = (int)leading_zero_tuple->value->int32;
+    if (new_val != s_leading_zero) {
+      s_leading_zero = new_val;
+      save_leading_zero_to_storage();
+      update_time();
+    }
+  }
+
   // Read show quiet time
   Tuple *show_quiet_time_tuple = dict_find(iterator, MESSAGE_KEY_SHOW_QUIET_TIME);
   if (show_quiet_time_tuple) {
@@ -492,6 +502,10 @@ static void update_time() {
     strftime(s_time_buffer, sizeof(s_time_buffer), "%H:%M", tick_time);
   } else {
     strftime(s_time_buffer, sizeof(s_time_buffer), "%I:%M", tick_time);
+    if (!s_leading_zero && s_time_buffer[0] == '0') {
+      // Moves the terminating zero along
+      memmove(s_time_buffer, s_time_buffer + 1, strlen(s_time_buffer));
+    }
   }
 
   layer_mark_dirty(s_time_layer);
@@ -552,7 +566,8 @@ static void try_start_animation_timer() {
   }
 
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Start animation timer");
-  s_animation_refreshes_left = ANIMATION_FRAMES;
+  // One character per refresh, so that 7:30 types as evenly as 12:30
+  s_animation_refreshes_left = strlen(s_time_buffer);
   s_animation_timer = app_timer_register(ANIMATION_FIRST_DELAY_MS, animation_timer_callback, NULL);
 }
 
@@ -760,14 +775,11 @@ static void draw_time(Layer *layer, GContext *ctx) {
   GFont font = fonts_get_system_font(FONT_KEY_LECO_42_NUMBERS);
 #endif
   
-  // Calculate animation progress: 0.0 = nothing typed, 1.0 = fully typed
-  float animation_factor = 1.0f - ((float)s_animation_refreshes_left / ANIMATION_FRAMES);
-
   // Typewriter effect: the time is the only animated element
   char display_buffer[9];
   int time_len = strlen(s_time_buffer);
-  int chars_to_show = (int)(time_len * animation_factor + 0.5f);
-  if (chars_to_show > time_len) chars_to_show = time_len;
+  int chars_to_show = time_len - s_animation_refreshes_left;
+  if (chars_to_show < 0) chars_to_show = 0;
 
   strncpy(display_buffer, s_time_buffer, chars_to_show);
   display_buffer[chars_to_show] = '\0';
@@ -1379,6 +1391,7 @@ static void init() {
   load_dark_show_border_from_storage();
   load_vibrate_on_disconnect_from_storage();
   load_bg_colors_from_storage();
+  load_leading_zero_from_storage();
   load_show_quiet_time_from_storage();
   load_custom_lines_from_storage();
   plugin_load_from_storage();
