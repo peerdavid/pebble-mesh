@@ -302,26 +302,23 @@ function getReverseGeocodingAndFetchWeather(latitude, longitude) {
   xhr.send();
 }
 
+// Open-Meteo returns sunrise/sunset in the local time of the location, without
+// an offset. Convert to a real point in time, so that it is also correct for a
+// fixed city in another time zone.
+function parseLocationTime(str, utcOffsetSeconds) {
+  return new Date(Date.parse(str + ':00Z') - utcOffsetSeconds * 1000);
+}
+
 // Function to get weather data from Open-Meteo API
 function getWeatherData(latitude, longitude) {
-  // Request sunrise and sunset for today, along with current weather and hourly forecast
-  var now = new Date();
-  var yyyy = now.getUTCFullYear();
-  var mm = String(now.getUTCMonth() + 1).padStart(2, '0');
-  var dd = String(now.getUTCDate()).padStart(2, '0');
-  var today = yyyy + '-' + mm + '-' + dd;
-  // Get day after tomorrow for daily forecast (now, +1d, +2d)
-  var dayAfterTomorrow = new Date(now);
-  dayAfterTomorrow.setDate(dayAfterTomorrow.getDate() + 2);
-  var yyyy2 = dayAfterTomorrow.getUTCFullYear();
-  var mm2 = String(dayAfterTomorrow.getUTCMonth() + 1).padStart(2, '0');
-  var dd2 = String(dayAfterTomorrow.getUTCDate()).padStart(2, '0');
-  var endDate = yyyy2 + '-' + mm2 + '-' + dd2;
+  // Request sunrise and sunset for today, along with current weather and hourly
+  // forecast for 3 days (today, +1d, +2d). Let the API decide what "today" is:
+  // the UTC date is already tomorrow during the evening in the Americas.
   var url = 'https://api.open-meteo.com/v1/forecast?latitude=' +
             latitude + '&longitude=' + longitude +
             '&current_weather=true&temperature_unit=' + config.temperatureUnit + '&windspeed_unit=kmh' +
             '&hourly=temperature_2m,weather_code,precipitation_probability' +
-            '&daily=sunrise,sunset,weather_code,temperature_2m_max&timezone=auto&start_date=' + today + '&end_date=' + endDate;
+            '&daily=sunrise,sunset,weather_code,temperature_2m_max&timezone=auto&forecast_days=3';
 
   console.log('Fetching weather from: ' + url);
 
@@ -345,8 +342,9 @@ function getWeatherData(latitude, longitude) {
             try {
               var sunrise = null, sunset = null;
               if (response.daily && response.daily.sunrise && response.daily.sunset) {
-                sunrise = new Date(response.daily.sunrise[0]);
-                sunset = new Date(response.daily.sunset[0]);
+                var utcOffset = response.utc_offset_seconds || 0;
+                sunrise = parseLocationTime(response.daily.sunrise[0], utcOffset);
+                sunset = parseLocationTime(response.daily.sunset[0], utcOffset);
                 var nowLocal = new Date();
                 isDay = (nowLocal >= sunrise && nowLocal < sunset);
               }
@@ -360,8 +358,6 @@ function getWeatherData(latitude, longitude) {
             // Extract forecast: now (current), tomorrow (daily), day after (daily)
             try {
               if (response.hourly && response.hourly.time && response.hourly.temperature_2m && response.hourly.weather_code) {
-                var nowLocal = new Date();
-
                 // Slot 0: Current weather (now)
                 weatherData.forecast[0].temp = Math.round(response.current_weather.temperature);
                 weatherData.forecast[0].condition = response.current_weather.weathercode || 0;
@@ -381,25 +377,13 @@ function getWeatherData(latitude, longitude) {
                             ' +1d=' + weatherData.forecast[1].temp + '/' + weatherData.forecast[1].condition +
                             ' +2d=' + weatherData.forecast[2].temp + '/' + weatherData.forecast[2].condition);
 
-                // Extract 24 hours of today's data for the bottom bar graph (hours 0-23)
+                // Extract 24 hours of today's data for the bottom bar graph (hours
+                // 0-23). The hourly data starts at today's midnight.
                 var hourlyTemps = [];
                 var hourlyPrecip = [];
-                // Today's midnight
-                var todayMidnight = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate(), 0, 0, 0);
                 for (var h = 0; h < 24; h++) {
-                  var hTarget = new Date(todayMidnight.getTime() + h * 3600 * 1000);
-                  var hBestIdx = 0;
-                  var hBestDiff = Infinity;
-                  for (var hi2 = 0; hi2 < response.hourly.time.length; hi2++) {
-                    var ht = new Date(response.hourly.time[hi2]);
-                    var hd = Math.abs(ht.getTime() - hTarget.getTime());
-                    if (hd < hBestDiff) {
-                      hBestDiff = hd;
-                      hBestIdx = hi2;
-                    }
-                  }
-                  hourlyTemps.push(Math.round(response.hourly.temperature_2m[hBestIdx]));
-                  var precip = (response.hourly.precipitation_probability && response.hourly.precipitation_probability[hBestIdx]) || 0;
+                  hourlyTemps.push(Math.round(response.hourly.temperature_2m[h]));
+                  var precip = (response.hourly.precipitation_probability && response.hourly.precipitation_probability[h]) || 0;
                   hourlyPrecip.push(Math.round(precip));
                 }
                 weatherData.hourlyTemps = hourlyTemps.join(',');
