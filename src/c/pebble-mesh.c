@@ -1,6 +1,7 @@
 #include <pebble.h>
 #include "config.h"
 #include "weather.h"
+#include "icons.h"
 #include "steps.h"
 #include "battery.h"
 #include "calendar.h"
@@ -18,6 +19,7 @@ static Layer *s_time_layer;
 static Layer *s_date_layer;
 static Layer *s_frame_layer;
 static Layer *s_animation_layer;
+static Layer *s_quiet_time_layer;
 
 // Pointer for the animation AppTimer
 #define GRID_SIZE 8
@@ -45,6 +47,7 @@ static uint32_t s_last_tap_time = 0;
 static AppTimer *s_animation_timer = NULL;
 static int s_animation_refreshes_left = 0; // ANIMATION_FRAMES down to 0
 static bool s_last_was_dark = false;
+static bool s_last_was_quiet = false;
 
 // Cached rendering of the frame layer (background, border, mesh). The frame
 // only changes with theme/config, but its update proc runs on every render
@@ -74,6 +77,7 @@ static void invalidate_frame_cache();
 static void draw_animation(Layer *layer, GContext *ctx);
 static void draw_time(Layer *layer, GContext *ctx);
 static void draw_date(Layer *layer, GContext *ctx);
+static void draw_quiet_time(Layer *layer, GContext *ctx);
 static void inbox_received_callback(DictionaryIterator *iterator, void *context);
 static void delayed_weather_request(void *data);
 static void delayed_custom_url_request(void *data);
@@ -99,6 +103,7 @@ static void update_colors() {
 
   layer_mark_dirty(s_time_layer);
   layer_mark_dirty(s_date_layer);
+  layer_mark_dirty(s_quiet_time_layer);
 
   // Recreate PDC icons for new theme
   load_weather_icon();
@@ -350,6 +355,17 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
       save_dark_show_border_to_storage();
       APP_LOG(APP_LOG_LEVEL_DEBUG, "Dark show border changed to: %d", s_dark_show_border);
       invalidate_frame_cache();
+    }
+  }
+
+  // Read show quiet time
+  Tuple *show_quiet_time_tuple = dict_find(iterator, MESSAGE_KEY_SHOW_QUIET_TIME);
+  if (show_quiet_time_tuple) {
+    int new_val = (int)show_quiet_time_tuple->value->int32;
+    if (new_val != s_show_quiet_time) {
+      s_show_quiet_time = new_val;
+      save_show_quiet_time_to_storage();
+      layer_mark_dirty(s_quiet_time_layer);
     }
   }
 
@@ -846,6 +862,14 @@ static void draw_date(Layer *layer, GContext *ctx) {
 }
 
 
+// --- Draw a small moon while Quiet Time is on ---
+static void draw_quiet_time(Layer *layer, GContext *ctx) {
+  if (s_show_quiet_time && quiet_time_is_active()) {
+    draw_quiet_time_icon(ctx, layer_get_bounds(layer));
+  }
+}
+
+
 // --- Tick Handler ---
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
   // Sunrise or sunset has passed. A dynamic theme is picked up just below,
@@ -857,6 +881,11 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     if (s_color_theme != 2) {
       update_all_info_layers();
     }
+  }
+
+  if (quiet_time_is_active() != s_last_was_quiet) {
+    s_last_was_quiet = !s_last_was_quiet;
+    layer_mark_dirty(s_quiet_time_layer);
   }
 
   // Detect dynamic theme changes (e.g., quiet time toggling)
@@ -1242,6 +1271,19 @@ static void main_window_load(Window *window) {
   layer_set_update_proc(s_date_layer, draw_date);
   layer_add_child(window_layer, s_date_layer);
 
+  // Quiet Time moon: top center, in the gap between the two upper corners. On
+  // round displays that is the free space between the border and the corners.
+#if defined(PBL_ROUND)
+  const GRect quiet_time_frame = GRect(bounds.size.w / 2 - 10, 7, 21, 21);
+#elif defined(PBL_LARGE_DISPLAY)
+  const GRect quiet_time_frame = GRect(bounds.size.w / 2 - 10, 6, 21, 21);
+#else
+  const GRect quiet_time_frame = GRect(bounds.size.w / 2 - 8, 5, 17, 17);
+#endif
+  s_quiet_time_layer = layer_create(quiet_time_frame);
+  layer_set_update_proc(s_quiet_time_layer, draw_quiet_time);
+  layer_add_child(window_layer, s_quiet_time_layer);
+
   // Initialize the 4 info layers
   init_info_layers(bounds);
   
@@ -1273,6 +1315,7 @@ static void main_window_unload(Window *window) {
   // Destroy the main layers
   layer_destroy(s_time_layer);
   layer_destroy(s_date_layer);
+  layer_destroy(s_quiet_time_layer);
   layer_destroy(s_frame_layer);
   s_frame_layer = NULL;
   layer_destroy(s_animation_layer);
@@ -1336,10 +1379,12 @@ static void init() {
   load_dark_show_border_from_storage();
   load_vibrate_on_disconnect_from_storage();
   load_bg_colors_from_storage();
+  load_show_quiet_time_from_storage();
   load_custom_lines_from_storage();
   plugin_load_from_storage();
 
   s_last_was_dark = is_dark_theme();
+  s_last_was_quiet = quiet_time_is_active();
 
   s_main_window = window_create();
   window_set_background_color(s_main_window, get_background_color());

@@ -59,6 +59,13 @@ module.exports = [
         "defaultValue": true
       },
       {
+        "type": "toggle",
+        "messageKey": "SHOW_QUIET_TIME",
+        "label": "Show Quiet Time",
+        "description": "Show a small moon at the top while Quiet Time is on.",
+        "defaultValue": true
+      },
+      {
         "type": "input",
         "messageKey": "DATE_FORMAT",
         "label": "Date Format or Static Text",

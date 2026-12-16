@@ -95,6 +95,7 @@
       "DARK_BG_COLOR_RGB",
       "SUNRISE_MINUTE",
       "DAYLIGHT_MINUTES",
+      "SHOW_QUIET_TIME",
       "CUSTOM_URL",
       "CUSTOM_REGEX_1",
       "CUSTOM_REGEX_2",

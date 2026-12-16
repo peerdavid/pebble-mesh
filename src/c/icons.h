@@ -29,6 +29,9 @@ void draw_calendar_icon(GContext *ctx, GRect box);
 // A watch with a cross (phone disconnected), centered in `box`
 void draw_disconnect_icon(GContext *ctx, GRect box);
 
+// Small filled crescent (Quiet Time is on), centered in `box`
+void draw_quiet_time_icon(GContext *ctx, GRect box);
+
 // Classic Pebble battery, centered in `box`, filled with light gray up to
 // `percent`
 void draw_battery_icon(GContext *ctx, GRect box, int percent);
