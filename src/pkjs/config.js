@@ -115,20 +115,6 @@ module.exports = [
         "size": 4
       },
       {
-        "type": "toggle",
-        "messageKey": "LIGHT_SHOW_BACKGROUND",
-        "label": "Show Background Box",
-        "defaultValue": true
-      },
-      {
-        "type": "color",
-        "messageKey": "LIGHT_BOX_COLOR",
-        "label": "Box Color",
-        "defaultValue": "AAAAAA",
-        "sunlight": true,
-        "capabilities": ["COLOR"]
-      },
-      {
         "type": "color",
         "messageKey": "LIGHT_BG_COLOR_RGB",
         "label": "Background Color",
@@ -149,6 +135,28 @@ module.exports = [
         ]
       },
       {
+        "type": "color",
+        "messageKey": "LIGHT_BOX_COLOR_RGB",
+        "label": "Box Color",
+        "description": "The box behind the time. Pick the background color to hide it.",
+        "defaultValue": "AAAAAA",
+        "sunlight": true,
+        "capabilities": ["COLOR"]
+      },
+      {
+        "type": "select",
+        "messageKey": "LIGHT_BOX_COLOR_ENUM",
+        "label": "Box Color",
+        "description": "The box behind the time. Pick the background color to hide it.",
+        "defaultValue": "gray",
+        "capabilities": ["BW"],
+        "options": [
+          { "label": "White", "value": "white" },
+          { "label": "Black", "value": "black" },
+          { "label": "Gray", "value": "gray" }
+        ]
+      },
+      {
         "type": "heading",
         "defaultValue": "Dark Theme",
         "size": 4
@@ -158,20 +166,6 @@ module.exports = [
         "messageKey": "DARK_SHOW_BORDER",
         "label": "Show Border",
         "defaultValue": true
-      },
-      {
-        "type": "toggle",
-        "messageKey": "DARK_SHOW_BACKGROUND",
-        "label": "Show Background Box",
-        "defaultValue": false
-      },
-      {
-        "type": "color",
-        "messageKey": "DARK_BOX_COLOR",
-        "label": "Box Color",
-        "defaultValue": "555555",
-        "sunlight": true,
-        "capabilities": ["COLOR"]
       },
       {
         "type": "color",
@@ -185,6 +179,28 @@ module.exports = [
         "type": "select",
         "messageKey": "DARK_BG_COLOR_ENUM",
         "label": "Background Color",
+        "defaultValue": "black",
+        "capabilities": ["BW"],
+        "options": [
+          { "label": "White", "value": "white" },
+          { "label": "Black", "value": "black" },
+          { "label": "Gray", "value": "gray" }
+        ]
+      },
+      {
+        "type": "color",
+        "messageKey": "DARK_BOX_COLOR_RGB",
+        "label": "Box Color",
+        "description": "The box behind the time. Pick the background color to hide it.",
+        "defaultValue": "000000",
+        "sunlight": true,
+        "capabilities": ["COLOR"]
+      },
+      {
+        "type": "select",
+        "messageKey": "DARK_BOX_COLOR_ENUM",
+        "label": "Box Color",
+        "description": "The box behind the time. Pick the background color to hide it.",
         "defaultValue": "black",
         "capabilities": ["BW"],
         "options": [

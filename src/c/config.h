@@ -30,7 +30,7 @@
 #define PERSIST_KEY_WEATHER_FORECAST_FLICK_MODE 21
 #define PERSIST_KEY_ENABLE_MESH 22
 #define PERSIST_KEY_DATE_FORMAT 23
-#define PERSIST_KEY_LIGHT_SHOW_BACKGROUND 24
+#define PERSIST_KEY_LIGHT_SHOW_BACKGROUND 24 // older versions: 0 = no box, only read to migrate
 #define PERSIST_KEY_DARK_SHOW_BORDER 25
 #define PERSIST_KEY_VIBRATE_ON_DISCONNECT 26
 // Keys 27/28 held free-form 0xRRGGBB colors in older versions; the enum
@@ -48,7 +48,6 @@
 #define PERSIST_KEY_SHOW_QUIET_TIME 38
 #define PERSIST_KEY_NEXT_ALARM 39
 // Keys 40-63 hold the plugin corners (see plugin.c)
-#define PERSIST_KEY_DARK_SHOW_BACKGROUND 64
 #define PERSIST_KEY_LIGHT_BOX_COLOR 65
 #define PERSIST_KEY_DARK_BOX_COLOR 66
 
@@ -141,10 +140,10 @@ extern int s_weather_forecast_duration; // 0 = 5s, 1 = 10s, 2 = forever
 extern int s_weather_forecast_flick_mode; // 0 = disabled, 1 = single flick, 2 = double flick
 extern int s_enable_mesh; // 1 = enabled, 0 = disabled
 extern char s_date_format[16]; // strftime format string for date display
-extern int s_light_show_background; // 1 = show the box behind the time in light theme, 0 = hide
-extern int s_dark_show_background; // 1 = show the box behind the time in dark theme, 0 = hide
-extern int s_light_box_color; // Box color for light theme (GColor8 byte, color watches only)
-extern int s_dark_box_color; // Box color for dark theme (GColor8 byte, color watches only)
+// Color of the box behind the time (BgColor enum or picked color). The same color
+// as the background = no box.
+extern int s_light_box_color;
+extern int s_dark_box_color;
 extern int s_dark_show_border; // 1 = show border in dark theme, 0 = hide
 extern int s_vibrate_on_disconnect; // 1 = vibrate on connect/disconnect, 0 = disabled
 extern int s_light_bg_color; // Background color for light theme (BgColor enum)
@@ -186,11 +185,8 @@ void save_enable_mesh_to_storage();
 void load_enable_mesh_from_storage();
 void save_date_format_to_storage();
 void load_date_format_from_storage();
-void save_light_show_background_to_storage();
-void load_light_show_background_from_storage();
-void save_dark_show_background_to_storage();
 void save_box_colors_to_storage();
-void load_box_settings_from_storage();
+void load_box_colors_from_storage(); // after load_bg_colors_from_storage
 void save_dark_show_border_to_storage();
 void load_dark_show_border_from_storage();
 void save_vibrate_on_disconnect_to_storage();
@@ -210,7 +206,6 @@ bool is_light_theme();
 GColor get_background_color();
 GColor get_text_color();
 bool is_bw_gray_background();
-bool is_box_visible(); // the box behind the time, in the active theme
-GColor get_box_color();
+GColor get_box_color(); // the box behind the time
 
 #endif // CONFIG_H

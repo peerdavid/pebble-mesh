@@ -19,10 +19,8 @@ var config = {
   forecastFlickMode: 2, // 0=disabled, 1=single flick, 2=double flick
   enableMesh: true, // Show mesh dot pattern
   dateFormat: ' %a %d', // strftime format pattern for date display
-  lightShowBackground: true, // Show the box behind the time in light theme
-  darkShowBackground: false, // Show the box behind the time in dark theme
-  lightBoxColor: '#aaaaaa', // Box color for light theme (color watches only)
-  darkBoxColor: '#555555', // Box color for dark theme (color watches only)
+  lightBoxColor: 'gray', // Box behind the time, same color as the background = no box
+  darkBoxColor: 'black',
   darkShowBorder: true, // Show border in dark theme
   vibrateOnDisconnect: false, // Vibrate on connect/disconnect
   lightBgColor: 'white', // Background color for light theme (named enum color)
@@ -128,18 +126,6 @@ if (localStorage.getItem('ENABLE_MESH') !== null) {
 if (localStorage.getItem('DATE_FORMAT') !== null) {
   config.dateFormat = localStorage.getItem('DATE_FORMAT');
 }
-if (localStorage.getItem('LIGHT_SHOW_BACKGROUND') !== null) {
-  config.lightShowBackground = (localStorage.getItem('LIGHT_SHOW_BACKGROUND') === 'true');
-}
-if (localStorage.getItem('DARK_SHOW_BACKGROUND') !== null) {
-  config.darkShowBackground = (localStorage.getItem('DARK_SHOW_BACKGROUND') === 'true');
-}
-if (isPickedBgColor(localStorage.getItem('LIGHT_BOX_COLOR'))) {
-  config.lightBoxColor = localStorage.getItem('LIGHT_BOX_COLOR');
-}
-if (isPickedBgColor(localStorage.getItem('DARK_BOX_COLOR'))) {
-  config.darkBoxColor = localStorage.getItem('DARK_BOX_COLOR');
-}
 if (localStorage.getItem('DARK_SHOW_BORDER') !== null) {
   config.darkShowBorder = (localStorage.getItem('DARK_SHOW_BORDER') === 'true');
 }
@@ -150,6 +136,17 @@ if (localStorage.getItem('VIBRATE_ON_DISCONNECT') !== null) {
   var saved = localStorage.getItem(theme + '_BG_COLOR_ENUM');
   if (isValidBgColor(saved) || isPickedBgColor(saved)) {
     config[theme.toLowerCase() + 'BgColor'] = saved;
+  }
+});
+// Older versions had no box in the dark theme, and a switch for the light one
+config.darkBoxColor = config.darkBgColor;
+if (localStorage.getItem('LIGHT_SHOW_BACKGROUND') === 'false') {
+  config.lightBoxColor = config.lightBgColor;
+}
+['LIGHT', 'DARK'].forEach(function(theme) {
+  var saved = localStorage.getItem(theme + '_BOX_COLOR_ENUM');
+  if (isValidBgColor(saved) || isPickedBgColor(saved)) {
+    config[theme.toLowerCase() + 'BoxColor'] = saved;
   }
 });
 if (localStorage.getItem('LEADING_ZERO') !== null) {
@@ -636,10 +633,8 @@ function sendConfigToPebble() {
     'WEATHER_FORECAST_DURATION': config.forecastDuration,
     'WEATHER_FORECAST_FLICK_MODE': config.forecastFlickMode,
     'DATE_FORMAT': config.dateFormat,
-    'LIGHT_SHOW_BACKGROUND': config.lightShowBackground ? 1 : 0,
-    'DARK_SHOW_BACKGROUND': config.darkShowBackground ? 1 : 0,
-    'LIGHT_BOX_COLOR': bgColorToWatch(config.lightBoxColor),
-    'DARK_BOX_COLOR': bgColorToWatch(config.darkBoxColor),
+    'LIGHT_BOX_COLOR_ENUM': bgColorToWatch(config.lightBoxColor),
+    'DARK_BOX_COLOR_ENUM': bgColorToWatch(config.darkBoxColor),
     'DARK_SHOW_BORDER': config.darkShowBorder ? 1 : 0,
     'VIBRATE_ON_DISCONNECT': config.vibrateOnDisconnect ? 1 : 0,
     'LIGHT_BG_COLOR_ENUM': bgColorToWatch(config.lightBgColor),
@@ -776,31 +771,25 @@ Pebble.addEventListener('webviewclosed', function(e) {
     layoutChanged = true;
   }
 
-  if (dict.LIGHT_SHOW_BACKGROUND) {
-    config.lightShowBackground = dict.LIGHT_SHOW_BACKGROUND.value;
-    localStorage.setItem('LIGHT_SHOW_BACKGROUND', config.lightShowBackground);
-    console.log('Light show background saved to: ' + config.lightShowBackground);
+  if (dict.LIGHT_BOX_COLOR_ENUM !== undefined && isValidBgColor(dict.LIGHT_BOX_COLOR_ENUM.value)) {
+    config.lightBoxColor = dict.LIGHT_BOX_COLOR_ENUM.value;
+    localStorage.setItem('LIGHT_BOX_COLOR_ENUM', config.lightBoxColor);
+    layoutChanged = true;
+  }
+  if (dict.LIGHT_BOX_COLOR_RGB !== undefined) {
+    config.lightBoxColor = pickedBgColor(dict.LIGHT_BOX_COLOR_RGB.value);
+    localStorage.setItem('LIGHT_BOX_COLOR_ENUM', config.lightBoxColor);
     layoutChanged = true;
   }
 
-  if (dict.DARK_SHOW_BACKGROUND !== undefined) {
-    config.darkShowBackground = dict.DARK_SHOW_BACKGROUND.value;
-    localStorage.setItem('DARK_SHOW_BACKGROUND', config.darkShowBackground);
-    console.log('Dark show background saved to: ' + config.darkShowBackground);
+  if (dict.DARK_BOX_COLOR_ENUM !== undefined && isValidBgColor(dict.DARK_BOX_COLOR_ENUM.value)) {
+    config.darkBoxColor = dict.DARK_BOX_COLOR_ENUM.value;
+    localStorage.setItem('DARK_BOX_COLOR_ENUM', config.darkBoxColor);
     layoutChanged = true;
   }
-
-  if (dict.LIGHT_BOX_COLOR !== undefined) {
-    config.lightBoxColor = pickedBgColor(dict.LIGHT_BOX_COLOR.value);
-    localStorage.setItem('LIGHT_BOX_COLOR', config.lightBoxColor);
-    console.log('Light box color saved to: ' + config.lightBoxColor);
-    layoutChanged = true;
-  }
-
-  if (dict.DARK_BOX_COLOR !== undefined) {
-    config.darkBoxColor = pickedBgColor(dict.DARK_BOX_COLOR.value);
-    localStorage.setItem('DARK_BOX_COLOR', config.darkBoxColor);
-    console.log('Dark box color saved to: ' + config.darkBoxColor);
+  if (dict.DARK_BOX_COLOR_RGB !== undefined) {
+    config.darkBoxColor = pickedBgColor(dict.DARK_BOX_COLOR_RGB.value);
+    localStorage.setItem('DARK_BOX_COLOR_ENUM', config.darkBoxColor);
     layoutChanged = true;
   }
 
@@ -992,9 +981,15 @@ Pebble.addEventListener('showConfiguration', function() {
   clay.config = plugins.extendClayConfig(clayConfig);
   // Start the color pickers at the colors in use (also those chosen by name in
   // an older version)
-  clay.setSettings({
+  var colors = {
     'LIGHT_BG_COLOR_RGB': bgColorToRgb(config.lightBgColor),
-    'DARK_BG_COLOR_RGB': bgColorToRgb(config.darkBgColor)
-  });
+    'DARK_BG_COLOR_RGB': bgColorToRgb(config.darkBgColor),
+    'LIGHT_BOX_COLOR_RGB': bgColorToRgb(config.lightBoxColor),
+    'DARK_BOX_COLOR_RGB': bgColorToRgb(config.darkBoxColor)
+  };
+  // The lists of black-and-white watches only know the names
+  if (isValidBgColor(config.lightBoxColor)) colors['LIGHT_BOX_COLOR_ENUM'] = config.lightBoxColor;
+  if (isValidBgColor(config.darkBoxColor)) colors['DARK_BOX_COLOR_ENUM'] = config.darkBoxColor;
+  clay.setSettings(colors);
   Pebble.openURL(clay.generateUrl());
 });

@@ -351,13 +351,42 @@ void draw_quiet_time_icon(GContext *ctx, GRect box) {
 // Next alarm
 // ---------------------------------------------------------------------------
 
-void draw_alarm_icon(GContext *ctx, GPoint c, int r, GColor color) {
-  const int body = r * 2 / 3;
+// The bell of the PebbleOS notifications (Generic_notification in
+// pebble-dev/iconography), with a bigger, centered clapper. Pixel by pixel, as scaled paths get blurry at this
+// size. One row per line, the leftmost pixel is the highest bit.
+static const uint16_t s_alarm_rows[ALARM_ICON_HEIGHT] = {
+  0x01C0,  // ......###......
+  0x01C0,  // ......###......
+  0x07F0,  // ....#######....
+  0x0FF8,  // ...#########...
+  0x0E38,  // ...###...###...
+  0x0C18,  // ...##.....##...
+  0x0C18,  // ...##.....##...
+  0x1C1C,  // ..###.....###..
+  0x380E,  // .###.......###.
+  0x7F07,  // #######.....###
+  0x6003,  // ##...........##
+  0x7FFF,  // ###############
+  0x7FFF,  // ###############
+  0x03E0,  // .....#####.....
+  0x03E0,  // .....#####.....
+  0x01C0,  // ......###......
+};
+
+void draw_alarm_icon(GContext *ctx, GPoint origin, GColor color, bool fill_inside) {
+  graphics_context_set_stroke_color(ctx, color);
   graphics_context_set_fill_color(ctx, color);
-  graphics_fill_circle(ctx, GPoint(c.x, c.y - r / 3), body);                                 // dome
-  graphics_fill_rect(ctx, GRect(c.x - body, c.y - r / 3, 2 * body + 1, r), 0, GCornerNone); // body
-  graphics_fill_rect(ctx, GRect(c.x - r, c.y + body - 1, 2 * r + 1, 2), 0, GCornerNone);    // rim
-  graphics_fill_circle(ctx, GPoint(c.x, c.y + r), 1);                                        // clapper
+  for (int y = 0; y < ALARM_ICON_HEIGHT; y++) {
+    for (int x = 0; x < ALARM_ICON_WIDTH; x++) {
+      if (s_alarm_rows[y] & (1 << (ALARM_ICON_WIDTH - 1 - x))) {
+        graphics_draw_pixel(ctx, GPoint(origin.x + x, origin.y + y));
+      }
+    }
+  }
+  if (fill_inside) {
+    graphics_fill_rect(ctx, GRect(origin.x + 4, origin.y + 3, 7, 6), 0, GCornerNone);
+    graphics_fill_rect(ctx, GRect(origin.x + 2, origin.y + 8, 11, 4), 0, GCornerNone);
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -32,8 +32,11 @@ void draw_disconnect_icon(GContext *ctx, GRect box);
 // Small filled crescent (Quiet Time is on), centered in `box`
 void draw_quiet_time_icon(GContext *ctx, GRect box);
 
-// Small filled bell (next alarm), `2 * r + 1` pixels wide, centered on `c`
-void draw_alarm_icon(GContext *ctx, GPoint c, int r, GColor color);
+// Small bell (next alarm) with its top left corner at `origin`. With
+// `fill_inside` the inside of the bell is filled as well (for an outline).
+#define ALARM_ICON_WIDTH 15
+#define ALARM_ICON_HEIGHT 16
+void draw_alarm_icon(GContext *ctx, GPoint origin, GColor color, bool fill_inside);
 
 // Classic Pebble battery, centered in `box`, filled with light gray up to
 // `percent`

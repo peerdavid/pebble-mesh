@@ -13,10 +13,8 @@ int s_weather_forecast_duration = 0; // 0 = 5s, 1 = 10s, 2 = forever, 3 = 15s, 4
 int s_weather_forecast_flick_mode = 2; // 0 = disabled, 1 = single flick, 2 = double flick
 int s_enable_mesh = 1; // 1 = enabled, 0 = disabled
 char s_date_format[16] = " %a %d"; // strftime format string for date display
-int s_light_show_background = 1; // 1 = show the box behind the time in light theme, 0 = hide
-int s_dark_show_background = 0; // 1 = show the box behind the time in dark theme, 0 = hide
-int s_light_box_color = GColorLightGrayARGB8; // Box color for light theme (GColor8 byte)
-int s_dark_box_color = GColorDarkGrayARGB8; // Box color for dark theme (GColor8 byte)
+int s_light_box_color = BG_COLOR_GRAY; // Box color for light theme
+int s_dark_box_color = BG_COLOR_BLACK; // Box color for dark theme
 int s_dark_show_border = 1; // 1 = show border in dark theme, 0 = hide
 int s_vibrate_on_disconnect = 0; // 0 = disabled, 1 = vibrate on connect/disconnect
 int s_light_bg_color = BG_COLOR_WHITE; // Background color for light theme (BgColor enum)
@@ -73,36 +71,40 @@ static int get_active_bg_color() {
   return is_light_theme() ? s_light_bg_color : s_dark_bg_color;
 }
 
-// Function to get colors based on theme
-GColor get_background_color() {
-  int color = get_active_bg_color();
+// Turns a color setting (BgColor enum or picked color) into a color
+static GColor setting_to_color(int color) {
 #if defined(PBL_COLOR)
   if (color >= BG_COLOR_PICKED_MIN) {
     return (GColor) { .argb = (uint8_t)color };
   }
+#endif
   switch (color) {
     case BG_COLOR_WHITE:  return GColorWhite;
     case BG_COLOR_BLACK:  return GColorBlack;
+    case BG_COLOR_GRAY:   return GColorLightGray; // dithered on BW displays
+#if defined(PBL_COLOR)
     case BG_COLOR_RED:    return GColorRed;
     case BG_COLOR_GREEN:  return GColorGreen;
     case BG_COLOR_BLUE:   return GColorBlue;
     case BG_COLOR_YELLOW: return GColorYellow;
-    case BG_COLOR_GRAY:   return GColorLightGray;
-    // Enum colors without an SDK constant would go through GColorFromHEX here.
+#endif
     default: return is_light_theme() ? GColorWhite : GColorBlack;
   }
-#else
+}
+
+// Function to get colors based on theme
+GColor get_background_color() {
   // On black-and-white displays only pure black and white can be a window
-  // background color. Gray is rendered as a dithered fill in draw_frame
-  // (see is_bw_gray_background), on top of the theme's base color.
-  if (color == BG_COLOR_BLACK) {
-    return GColorBlack;
+  // background color. Gray is rendered as a dithered fill in draw_frame, on
+  // top of the theme's base color.
+  if (is_bw_gray_background()) {
+    return is_light_theme() ? GColorWhite : GColorBlack;
   }
-  if (color == BG_COLOR_WHITE) {
-    return GColorWhite;
-  }
-  return is_light_theme() ? GColorWhite : GColorBlack;
-#endif
+  return setting_to_color(get_active_bg_color());
+}
+
+GColor get_box_color() {
+  return setting_to_color(is_light_theme() ? s_light_box_color : s_dark_box_color);
 }
 
 bool is_bw_gray_background() {
@@ -110,18 +112,6 @@ bool is_bw_gray_background() {
   return false;
 #else
   return get_active_bg_color() == BG_COLOR_GRAY;
-#endif
-}
-
-bool is_box_visible() {
-  return is_light_theme() ? s_light_show_background : s_dark_show_background;
-}
-
-GColor get_box_color() {
-#if defined(PBL_COLOR)
-  return (GColor) { .argb = (uint8_t)(is_light_theme() ? s_light_box_color : s_dark_box_color) };
-#else
-  return GColorLightGray; // dithered by the firmware
 #endif
 }
 
@@ -266,44 +256,6 @@ void load_date_format_from_storage() {
   }
 }
 
-void save_light_show_background_to_storage() {
-  persist_write_int(PERSIST_KEY_LIGHT_SHOW_BACKGROUND, s_light_show_background);
-  APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved light show background to storage: %d", s_light_show_background);
-}
-
-void load_light_show_background_from_storage() {
-  if (persist_exists(PERSIST_KEY_LIGHT_SHOW_BACKGROUND)) {
-    s_light_show_background = persist_read_int(PERSIST_KEY_LIGHT_SHOW_BACKGROUND);
-    APP_LOG(APP_LOG_LEVEL_DEBUG, "Loaded light show background from storage: %d", s_light_show_background);
-  } else {
-    s_light_show_background = 1; // Default to enabled
-    APP_LOG(APP_LOG_LEVEL_DEBUG, "No light show background preference found, using default enabled");
-  }
-}
-
-void save_dark_show_background_to_storage() {
-  persist_write_int(PERSIST_KEY_DARK_SHOW_BACKGROUND, s_dark_show_background);
-  APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved dark show background to storage: %d", s_dark_show_background);
-}
-
-void save_box_colors_to_storage() {
-  persist_write_int(PERSIST_KEY_LIGHT_BOX_COLOR, s_light_box_color);
-  persist_write_int(PERSIST_KEY_DARK_BOX_COLOR, s_dark_box_color);
-  APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved box colors to storage: %d / %d", s_light_box_color, s_dark_box_color);
-}
-
-void load_box_settings_from_storage() {
-  if (persist_exists(PERSIST_KEY_DARK_SHOW_BACKGROUND)) {
-    s_dark_show_background = persist_read_int(PERSIST_KEY_DARK_SHOW_BACKGROUND);
-  }
-  if (persist_exists(PERSIST_KEY_LIGHT_BOX_COLOR)) {
-    s_light_box_color = persist_read_int(PERSIST_KEY_LIGHT_BOX_COLOR);
-  }
-  if (persist_exists(PERSIST_KEY_DARK_BOX_COLOR)) {
-    s_dark_box_color = persist_read_int(PERSIST_KEY_DARK_BOX_COLOR);
-  }
-}
-
 void save_dark_show_border_to_storage() {
   persist_write_int(PERSIST_KEY_DARK_SHOW_BORDER, s_dark_show_border);
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved dark show border to storage: %d", s_dark_show_border);
@@ -344,6 +296,26 @@ void load_bg_colors_from_storage() {
     s_dark_bg_color = BG_COLOR_BLACK;
   }
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Loaded background colors from storage: %d / %d", s_light_bg_color, s_dark_bg_color);
+}
+
+void save_box_colors_to_storage() {
+  persist_write_int(PERSIST_KEY_LIGHT_BOX_COLOR, s_light_box_color);
+  persist_write_int(PERSIST_KEY_DARK_BOX_COLOR, s_dark_box_color);
+  APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved box colors to storage: %d / %d", s_light_box_color, s_dark_box_color);
+}
+
+void load_box_colors_from_storage() {
+  // Older versions had no box in the dark theme, and a switch for the light one
+  s_dark_box_color = s_dark_bg_color;
+  if (persist_exists(PERSIST_KEY_LIGHT_SHOW_BACKGROUND) && !persist_read_int(PERSIST_KEY_LIGHT_SHOW_BACKGROUND)) {
+    s_light_box_color = s_light_bg_color;
+  }
+  if (persist_exists(PERSIST_KEY_LIGHT_BOX_COLOR)) {
+    s_light_box_color = persist_read_int(PERSIST_KEY_LIGHT_BOX_COLOR);
+  }
+  if (persist_exists(PERSIST_KEY_DARK_BOX_COLOR)) {
+    s_dark_box_color = persist_read_int(PERSIST_KEY_DARK_BOX_COLOR);
+  }
 }
 
 void save_vibrate_on_disconnect_to_storage() {

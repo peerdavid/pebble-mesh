@@ -35,7 +35,6 @@ static bool s_alarm_next_to_date;
 
 // Next alarm in the date row (large displays only, like the alarm itself)
 #define DATE_ALARM_GAP PBL_IF_ROUND_ELSE(14, 10)
-#define ALARM_ICON_WIDTH 15
 #define ALARM_ICON_GAP 4
 #define DATE_ROW_MAX_WIDTH PBL_IF_ROUND_ELSE(206, 180)
 // An alarm further away doesn't matter yet
@@ -346,32 +345,9 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     }
   }
 
-  // Read light theme show background
-  Tuple *light_bg_tuple = dict_find(iterator, MESSAGE_KEY_LIGHT_SHOW_BACKGROUND);
-  if (light_bg_tuple) {
-    int new_val = (int)light_bg_tuple->value->int32;
-    if (new_val != s_light_show_background) {
-      s_light_show_background = new_val;
-      save_light_show_background_to_storage();
-      APP_LOG(APP_LOG_LEVEL_DEBUG, "Light show background changed to: %d", s_light_show_background);
-      invalidate_frame_cache();
-    }
-  }
-
-  // Read dark theme show background
-  Tuple *dark_box_tuple = dict_find(iterator, MESSAGE_KEY_DARK_SHOW_BACKGROUND);
-  if (dark_box_tuple) {
-    int new_val = (int)dark_box_tuple->value->int32;
-    if (new_val != s_dark_show_background) {
-      s_dark_show_background = new_val;
-      save_dark_show_background_to_storage();
-      invalidate_frame_cache();
-    }
-  }
-
   // Read box colors
-  Tuple *light_box_color_tuple = dict_find(iterator, MESSAGE_KEY_LIGHT_BOX_COLOR);
-  Tuple *dark_box_color_tuple = dict_find(iterator, MESSAGE_KEY_DARK_BOX_COLOR);
+  Tuple *light_box_color_tuple = dict_find(iterator, MESSAGE_KEY_LIGHT_BOX_COLOR_ENUM);
+  Tuple *dark_box_color_tuple = dict_find(iterator, MESSAGE_KEY_DARK_BOX_COLOR_ENUM);
   if (light_box_color_tuple && dark_box_color_tuple) {
     int new_light = (int)light_box_color_tuple->value->int32;
     int new_dark = (int)dark_box_color_tuple->value->int32;
@@ -786,19 +762,16 @@ static void draw_frame(Layer *layer, GContext *ctx) {
 #endif
   }
 
-  // The box in the middle, behind the time and the date
-  if (is_box_visible()) {
-    graphics_context_set_fill_color(ctx, get_box_color());
-    
-    // We draw the rectange exactly from the upper to the lower animated line in  the same length
-    const int max_line_length = bounds.size.w * 0.8;
-    const int line_x_start_full = (bounds.size.w - max_line_length) / 2;
-    const int time_y = bounds.size.h / 2;
-    const int line_y_upper = time_y - TIME_LINE_OFFSET;
-    const int line_y_lower = time_y + TIME_LINE_OFFSET;
-
-    graphics_fill_rect(ctx, GRect(line_x_start_full, line_y_upper + 4, max_line_length, line_y_lower - line_y_upper - 7), 0, GCornerNone);
-  }
+  // The box in the middle, behind the time and the date. We draw it exactly from
+  // the upper to the lower animated line in the same length. In the color of the
+  // background it is invisible.
+  const int max_line_length = bounds.size.w * 0.8;
+  const int line_x_start_full = (bounds.size.w - max_line_length) / 2;
+  const int time_y = bounds.size.h / 2;
+  const int line_y_upper = time_y - TIME_LINE_OFFSET;
+  const int line_y_lower = time_y + TIME_LINE_OFFSET;
+  graphics_context_set_fill_color(ctx, get_box_color());
+  graphics_fill_rect(ctx, GRect(line_x_start_full, line_y_upper + 4, max_line_length, line_y_lower - line_y_upper - 7), 0, GCornerNone);
 
   // Dots (mesh pattern)
   if (s_enable_mesh) {
@@ -923,7 +896,8 @@ static void draw_date_row(GContext *ctx, GRect bounds, GColor color) {
   graphics_draw_text(ctx, date, font, GRect(x, bounds.origin.y, bounds.size.w, bounds.size.h),
                     GTextOverflowModeFill, GTextAlignmentLeft, NULL);
   x += date_row_text_width(date) + DATE_ALARM_GAP;
-  draw_alarm_icon(ctx, GPoint(x + ALARM_ICON_WIDTH / 2, bounds.origin.y + 15), ALARM_ICON_WIDTH / 2, color);
+  // The outline also fills the inside of the bell, so no mesh dots show in it
+  draw_alarm_icon(ctx, GPoint(x, bounds.origin.y + 8), color, gcolor_equal(color, get_outline_color()));
   x += ALARM_ICON_WIDTH + ALARM_ICON_GAP;
   graphics_draw_text(ctx, s_alarm_buffer, font, GRect(x, bounds.origin.y, bounds.size.w, bounds.size.h),
                     GTextOverflowModeFill, GTextAlignmentLeft, NULL);
@@ -950,19 +924,19 @@ static void draw_alarm(Layer *layer, GContext *ctx) {
   }
   GRect bounds = layer_get_bounds(layer);
   GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
-  const int r = 6, gap = 2;
+  const int gap = 3;
   int text_w = graphics_text_layout_get_content_size(s_alarm_buffer, font, GRect(0, 0, 100, 22),
                                                      GTextOverflowModeFill, GTextAlignmentLeft).w;
-  int w = 2 * r + 1 + gap + text_w;
+  int w = ALARM_ICON_WIDTH + gap + text_w;
   int x = (bounds.size.w - w) / 2;
 
   // Plain background behind it (hides the mesh)
   graphics_context_set_fill_color(ctx, get_background_color());
-  graphics_fill_rect(ctx, GRect(x - 2, 2, w + 4, 16), 3, GCornersAll);
+  graphics_fill_rect(ctx, GRect(x - 2, 1, w + 4, 18), 3, GCornersAll);
 
-  draw_alarm_icon(ctx, GPoint(x + r, 9), r, get_text_color());
+  draw_alarm_icon(ctx, GPoint(x, 2), get_text_color(), false);
   graphics_context_set_text_color(ctx, get_text_color());
-  graphics_draw_text(ctx, s_alarm_buffer, font, GRect(x + 2 * r + 1 + gap, -3, text_w + 4, 22),
+  graphics_draw_text(ctx, s_alarm_buffer, font, GRect(x + ALARM_ICON_WIDTH + gap, -3, text_w + 4, 22),
                     GTextOverflowModeFill, GTextAlignmentLeft, NULL);
 }
 
@@ -1486,11 +1460,10 @@ static void init() {
 
   // Load saved date format preference
   load_date_format_from_storage();
-  load_light_show_background_from_storage();
-  load_box_settings_from_storage();
   load_dark_show_border_from_storage();
   load_vibrate_on_disconnect_from_storage();
   load_bg_colors_from_storage();
+  load_box_colors_from_storage();
   load_leading_zero_from_storage();
   load_show_quiet_time_from_storage();
   load_next_alarm_from_storage();
