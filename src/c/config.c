@@ -13,7 +13,10 @@ int s_weather_forecast_duration = 0; // 0 = 5s, 1 = 10s, 2 = forever, 3 = 15s, 4
 int s_weather_forecast_flick_mode = 2; // 0 = disabled, 1 = single flick, 2 = double flick
 int s_enable_mesh = 1; // 1 = enabled, 0 = disabled
 char s_date_format[16] = " %a %d"; // strftime format string for date display
-int s_light_show_background = 1; // 1 = show gray box in light theme, 0 = hide
+int s_light_show_background = 1; // 1 = show the box behind the time in light theme, 0 = hide
+int s_dark_show_background = 0; // 1 = show the box behind the time in dark theme, 0 = hide
+int s_light_box_color = GColorLightGrayARGB8; // Box color for light theme (GColor8 byte)
+int s_dark_box_color = GColorDarkGrayARGB8; // Box color for dark theme (GColor8 byte)
 int s_dark_show_border = 1; // 1 = show border in dark theme, 0 = hide
 int s_vibrate_on_disconnect = 0; // 0 = disabled, 1 = vibrate on connect/disconnect
 int s_light_bg_color = BG_COLOR_WHITE; // Background color for light theme (BgColor enum)
@@ -107,6 +110,18 @@ bool is_bw_gray_background() {
   return false;
 #else
   return get_active_bg_color() == BG_COLOR_GRAY;
+#endif
+}
+
+bool is_box_visible() {
+  return is_light_theme() ? s_light_show_background : s_dark_show_background;
+}
+
+GColor get_box_color() {
+#if defined(PBL_COLOR)
+  return (GColor) { .argb = (uint8_t)(is_light_theme() ? s_light_box_color : s_dark_box_color) };
+#else
+  return GColorLightGray; // dithered by the firmware
 #endif
 }
 
@@ -263,6 +278,29 @@ void load_light_show_background_from_storage() {
   } else {
     s_light_show_background = 1; // Default to enabled
     APP_LOG(APP_LOG_LEVEL_DEBUG, "No light show background preference found, using default enabled");
+  }
+}
+
+void save_dark_show_background_to_storage() {
+  persist_write_int(PERSIST_KEY_DARK_SHOW_BACKGROUND, s_dark_show_background);
+  APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved dark show background to storage: %d", s_dark_show_background);
+}
+
+void save_box_colors_to_storage() {
+  persist_write_int(PERSIST_KEY_LIGHT_BOX_COLOR, s_light_box_color);
+  persist_write_int(PERSIST_KEY_DARK_BOX_COLOR, s_dark_box_color);
+  APP_LOG(APP_LOG_LEVEL_DEBUG, "Saved box colors to storage: %d / %d", s_light_box_color, s_dark_box_color);
+}
+
+void load_box_settings_from_storage() {
+  if (persist_exists(PERSIST_KEY_DARK_SHOW_BACKGROUND)) {
+    s_dark_show_background = persist_read_int(PERSIST_KEY_DARK_SHOW_BACKGROUND);
+  }
+  if (persist_exists(PERSIST_KEY_LIGHT_BOX_COLOR)) {
+    s_light_box_color = persist_read_int(PERSIST_KEY_LIGHT_BOX_COLOR);
+  }
+  if (persist_exists(PERSIST_KEY_DARK_BOX_COLOR)) {
+    s_dark_box_color = persist_read_int(PERSIST_KEY_DARK_BOX_COLOR);
   }
 }
 

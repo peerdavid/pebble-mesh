@@ -122,6 +122,14 @@ module.exports = [
       },
       {
         "type": "color",
+        "messageKey": "LIGHT_BOX_COLOR",
+        "label": "Box Color",
+        "defaultValue": "AAAAAA",
+        "sunlight": true,
+        "capabilities": ["COLOR"]
+      },
+      {
+        "type": "color",
         "messageKey": "LIGHT_BG_COLOR_RGB",
         "label": "Background Color",
         "defaultValue": "FFFFFF",
@@ -150,6 +158,20 @@ module.exports = [
         "messageKey": "DARK_SHOW_BORDER",
         "label": "Show Border",
         "defaultValue": true
+      },
+      {
+        "type": "toggle",
+        "messageKey": "DARK_SHOW_BACKGROUND",
+        "label": "Show Background Box",
+        "defaultValue": false
+      },
+      {
+        "type": "color",
+        "messageKey": "DARK_BOX_COLOR",
+        "label": "Box Color",
+        "defaultValue": "555555",
+        "sunlight": true,
+        "capabilities": ["COLOR"]
       },
       {
         "type": "color",

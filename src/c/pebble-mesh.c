@@ -358,6 +358,31 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     }
   }
 
+  // Read dark theme show background
+  Tuple *dark_box_tuple = dict_find(iterator, MESSAGE_KEY_DARK_SHOW_BACKGROUND);
+  if (dark_box_tuple) {
+    int new_val = (int)dark_box_tuple->value->int32;
+    if (new_val != s_dark_show_background) {
+      s_dark_show_background = new_val;
+      save_dark_show_background_to_storage();
+      invalidate_frame_cache();
+    }
+  }
+
+  // Read box colors
+  Tuple *light_box_color_tuple = dict_find(iterator, MESSAGE_KEY_LIGHT_BOX_COLOR);
+  Tuple *dark_box_color_tuple = dict_find(iterator, MESSAGE_KEY_DARK_BOX_COLOR);
+  if (light_box_color_tuple && dark_box_color_tuple) {
+    int new_light = (int)light_box_color_tuple->value->int32;
+    int new_dark = (int)dark_box_color_tuple->value->int32;
+    if (new_light != s_light_box_color || new_dark != s_dark_box_color) {
+      s_light_box_color = new_light;
+      s_dark_box_color = new_dark;
+      save_box_colors_to_storage();
+      invalidate_frame_cache();
+    }
+  }
+
   // Read dark theme show border
   Tuple *dark_border_tuple = dict_find(iterator, MESSAGE_KEY_DARK_SHOW_BORDER);
   if (dark_border_tuple) {
@@ -761,9 +786,9 @@ static void draw_frame(Layer *layer, GContext *ctx) {
 #endif
   }
 
-  // In case we have light theme, we draw a gray rectangle in the middle
-  if(is_light_theme() && s_light_show_background) {
-    graphics_context_set_fill_color(ctx, GColorLightGray);
+  // The box in the middle, behind the time and the date
+  if (is_box_visible()) {
+    graphics_context_set_fill_color(ctx, get_box_color());
     
     // We draw the rectange exactly from the upper to the lower animated line in  the same length
     const int max_line_length = bounds.size.w * 0.8;
@@ -827,6 +852,14 @@ static void draw_animation(Layer *layer, GContext *ctx) {
 }
 
 
+// The time and the date (the text in the box) always have a 1px outline, so they
+// stay readable on the mesh, the box and any background color
+static const GPoint OUTLINE_OFFSETS[] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+
+static GColor get_outline_color() {
+  return is_light_theme() ? GColorWhite : GColorBlack;
+}
+
 // --- Draw Time with Outline ---
 static void draw_time(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
@@ -856,44 +889,17 @@ static void draw_time(Layer *layer, GContext *ctx) {
   strncpy(display_buffer, s_time_buffer, chars_to_show);
   display_buffer[chars_to_show] = '\0';
   
-  // In light mode (and on a dithered gray background) draw an outline
-  // around the text for readability
-  if (is_light_theme() || is_bw_gray_background()) {
-    GColor text_color = get_text_color();
-    GColor outline_color = gcolor_equal(text_color, GColorBlack) ? GColorWhite : GColorBlack;
-
-    // Draw outline by drawing the text 4 times with 1-pixel offsets
-    graphics_context_set_text_color(ctx, outline_color);
-
-    // Left
+  // Draw the outline by drawing the text 4 times with 1-pixel offsets
+  graphics_context_set_text_color(ctx, get_outline_color());
+  for (unsigned i = 0; i < ARRAY_LENGTH(OUTLINE_OFFSETS); i++) {
     graphics_draw_text(ctx, display_buffer, font,
-                      GRect(bounds.origin.x - 1, bounds.origin.y, bounds.size.w, bounds.size.h),
-                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
-    // Right
-    graphics_draw_text(ctx, display_buffer, font,
-                      GRect(bounds.origin.x + 1, bounds.origin.y, bounds.size.w, bounds.size.h),
-                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
-    // Up
-    graphics_draw_text(ctx, display_buffer, font,
-                      GRect(bounds.origin.x, bounds.origin.y - 1, bounds.size.w, bounds.size.h),
-                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
-    // Down
-    graphics_draw_text(ctx, display_buffer, font,
-                      GRect(bounds.origin.x, bounds.origin.y + 1, bounds.size.w, bounds.size.h),
-                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
-
-    // Draw text in center
-    graphics_context_set_text_color(ctx, text_color);
-    graphics_draw_text(ctx, display_buffer, font,
-                      bounds,
-                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
-  } else {
-    // Dark mode: just draw white text without outline
-    graphics_context_set_text_color(ctx, GColorWhite);
-    graphics_draw_text(ctx, display_buffer, font,
-                      bounds,
+                      GRect(bounds.origin.x + OUTLINE_OFFSETS[i].x, bounds.origin.y + OUTLINE_OFFSETS[i].y,
+                            bounds.size.w, bounds.size.h),
                       GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
   }
+  graphics_context_set_text_color(ctx, get_text_color());
+  graphics_draw_text(ctx, display_buffer, font, bounds,
+                    GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
 }
 
 // --- Draw Date with Outline ---
@@ -926,23 +932,13 @@ static void draw_date_row(GContext *ctx, GRect bounds, GColor color) {
 static void draw_date(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
 
-  // In light mode (and on a dithered gray background) draw an outline
-  // around the text for readability
-  if (is_light_theme() || is_bw_gray_background()) {
-    GColor text_color = get_text_color();
-    GColor outline_color = gcolor_equal(text_color, GColorBlack) ? GColorWhite : GColorBlack;
-
-    // Draw the outline by drawing the row 4 times with 1-pixel offsets
-    const GPoint offsets[] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-    for (unsigned i = 0; i < ARRAY_LENGTH(offsets); i++) {
-      draw_date_row(ctx, GRect(bounds.origin.x + offsets[i].x, bounds.origin.y + offsets[i].y,
-                               bounds.size.w, bounds.size.h), outline_color);
-    }
-    draw_date_row(ctx, bounds, text_color);
-  } else {
-    // Dark mode: just draw white text without outline
-    draw_date_row(ctx, bounds, GColorWhite);
+  // Draw the outline by drawing the row 4 times with 1-pixel offsets (the whole
+  // row, as the bell gets an outline as well)
+  for (unsigned i = 0; i < ARRAY_LENGTH(OUTLINE_OFFSETS); i++) {
+    draw_date_row(ctx, GRect(bounds.origin.x + OUTLINE_OFFSETS[i].x, bounds.origin.y + OUTLINE_OFFSETS[i].y,
+                             bounds.size.w, bounds.size.h), get_outline_color());
   }
+  draw_date_row(ctx, bounds, get_text_color());
 }
 
 
@@ -1491,6 +1487,7 @@ static void init() {
   // Load saved date format preference
   load_date_format_from_storage();
   load_light_show_background_from_storage();
+  load_box_settings_from_storage();
   load_dark_show_border_from_storage();
   load_vibrate_on_disconnect_from_storage();
   load_bg_colors_from_storage();

@@ -48,6 +48,9 @@
 #define PERSIST_KEY_SHOW_QUIET_TIME 38
 #define PERSIST_KEY_NEXT_ALARM 39
 // Keys 40-63 hold the plugin corners (see plugin.c)
+#define PERSIST_KEY_DARK_SHOW_BACKGROUND 64
+#define PERSIST_KEY_LIGHT_BOX_COLOR 65
+#define PERSIST_KEY_DARK_BOX_COLOR 66
 
 // Background color choices. Must match BG_COLOR_ENUM in src/pkjs/index.js.
 // The settings UI only offers WHITE, BLACK and GRAY on BW platforms. Color
@@ -138,7 +141,10 @@ extern int s_weather_forecast_duration; // 0 = 5s, 1 = 10s, 2 = forever
 extern int s_weather_forecast_flick_mode; // 0 = disabled, 1 = single flick, 2 = double flick
 extern int s_enable_mesh; // 1 = enabled, 0 = disabled
 extern char s_date_format[16]; // strftime format string for date display
-extern int s_light_show_background; // 1 = show gray box in light theme, 0 = hide
+extern int s_light_show_background; // 1 = show the box behind the time in light theme, 0 = hide
+extern int s_dark_show_background; // 1 = show the box behind the time in dark theme, 0 = hide
+extern int s_light_box_color; // Box color for light theme (GColor8 byte, color watches only)
+extern int s_dark_box_color; // Box color for dark theme (GColor8 byte, color watches only)
 extern int s_dark_show_border; // 1 = show border in dark theme, 0 = hide
 extern int s_vibrate_on_disconnect; // 1 = vibrate on connect/disconnect, 0 = disabled
 extern int s_light_bg_color; // Background color for light theme (BgColor enum)
@@ -182,6 +188,9 @@ void save_date_format_to_storage();
 void load_date_format_from_storage();
 void save_light_show_background_to_storage();
 void load_light_show_background_from_storage();
+void save_dark_show_background_to_storage();
+void save_box_colors_to_storage();
+void load_box_settings_from_storage();
 void save_dark_show_border_to_storage();
 void load_dark_show_border_from_storage();
 void save_vibrate_on_disconnect_to_storage();
@@ -201,5 +210,7 @@ bool is_light_theme();
 GColor get_background_color();
 GColor get_text_color();
 bool is_bw_gray_background();
+bool is_box_visible(); // the box behind the time, in the active theme
+GColor get_box_color();
 
 #endif // CONFIG_H

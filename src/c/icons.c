@@ -3,9 +3,6 @@
 
 #define ICON_MAX_POINTS 16
 
-// Light gray used for the progress fill of the shoe and the battery
-#define PROGRESS_COLOR GColorLightGray
-
 static GColor icon_fg(void) { return get_text_color(); }
 
 // Fill of the icon shapes. On a dithered gray background (BW platforms) use
@@ -14,6 +11,10 @@ static GColor icon_fg(void) { return get_text_color(); }
 static GColor icon_bg(void) {
   return is_bw_gray_background() ? GColorLightGray : get_background_color();
 }
+
+// Progress fill of the shoe and the battery: the text color, so it is as
+// visible as the text on any background color
+static GColor progress_color(void) { return get_text_color(); }
 
 WeatherIcon weather_icon_for_code(int code, bool day) {
   if (code < 0) return ICON_GENERIC;
@@ -180,6 +181,26 @@ static int clip_polygon_right(const GPoint *in, int num_points, int x_limit, GPo
   return count;
 }
 
+// Draws a line of the shoe: up to x_limit in the background color (on top of the
+// progress fill), behind it in the icon color. All of them run left to right.
+static void draw_shoe_detail(GContext *ctx, const IconShape *s, GPoint o, int k, int x_limit) {
+  GPoint pts[ICON_MAX_POINTS];
+  int n = shape_points(s, o, k, pts);
+  int w = stroke_width(s->width, k);
+  for (int i = 0; i + 1 < n; i++) {
+    GPoint a = pts[i], b = pts[i + 1];
+    if (b.x <= x_limit) {
+      icon_line(ctx, a, b, w, get_background_color());
+    } else if (a.x >= x_limit) {
+      icon_line(ctx, a, b, w, icon_fg());
+    } else {
+      GPoint split = GPoint(x_limit, a.y + (b.y - a.y) * (x_limit - a.x) / (b.x - a.x));
+      icon_line(ctx, split, b, w, icon_fg());
+      icon_line(ctx, a, split, w, get_background_color());
+    }
+  }
+}
+
 void draw_shoe_icon(GContext *ctx, GRect box, int permille) {
 #if defined(PBL_LARGE_DISPLAY)
   const int k = 200;
@@ -199,20 +220,22 @@ void draw_shoe_icon(GContext *ctx, GRect box, int permille) {
 
   // Progress: the shoe filled from the left up to the reached share
   if (permille > 1000) permille = 1000;
+  if (permille < 0) permille = 0;
+  const int x_from = body[0].x;
+  const int x_to = o.x + scale(16, k);
+  const int x_limit = x_from + ((x_to - x_from) * permille) / 1000;
   if (permille > 0) {
-    int x_from = body[0].x;
-    int x_to = o.x + scale(16, k);
-    int x_limit = x_from + ((x_to - x_from) * permille) / 1000;
     GPoint progress[2 * SHOE_BODY_POINTS];
     int n = clip_polygon_right(body, SHOE_BODY_POINTS, x_limit, progress);
-    fill_polygon(ctx, progress, n, PROGRESS_COLOR);
+    fill_polygon(ctx, progress, n, progress_color());
   }
 
-  // Outline and details on top
-  outline_polygon(ctx, body, SHOE_BODY_POINTS, stroke_width(2, k), icon_fg());
+  // Sole and laces, inverted where the fill covers them. The outline comes last,
+  // so the inverted parts can't cut into it.
   for (unsigned i = 0; i < ARRAY_LENGTH(s_shoe_details); i++) {
-    draw_shape(ctx, &s_shoe_details[i], o, k);
+    draw_shoe_detail(ctx, &s_shoe_details[i], o, k, x_limit);
   }
+  outline_polygon(ctx, body, SHOE_BODY_POINTS, stroke_width(2, k), icon_fg());
 }
 
 // ---------------------------------------------------------------------------
@@ -370,7 +393,7 @@ void draw_battery_icon(GContext *ctx, GRect box, int percent) {
   int level = (inner * percent + 50) / 100;
   if (percent > 0 && level < 1) level = 1;
   if (level > 0) {
-    graphics_context_set_fill_color(ctx, PROGRESS_COLOR);
+    graphics_context_set_fill_color(ctx, progress_color());
     graphics_fill_rect(ctx, GRect(o.x + inset, o.y + inset, level, bh - 2 * inset), 0, GCornerNone);
   }
 }

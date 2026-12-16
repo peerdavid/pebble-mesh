@@ -19,7 +19,10 @@ var config = {
   forecastFlickMode: 2, // 0=disabled, 1=single flick, 2=double flick
   enableMesh: true, // Show mesh dot pattern
   dateFormat: ' %a %d', // strftime format pattern for date display
-  lightShowBackground: true, // Show gray box in light theme
+  lightShowBackground: true, // Show the box behind the time in light theme
+  darkShowBackground: false, // Show the box behind the time in dark theme
+  lightBoxColor: '#aaaaaa', // Box color for light theme (color watches only)
+  darkBoxColor: '#555555', // Box color for dark theme (color watches only)
   darkShowBorder: true, // Show border in dark theme
   vibrateOnDisconnect: false, // Vibrate on connect/disconnect
   lightBgColor: 'white', // Background color for light theme (named enum color)
@@ -127,6 +130,15 @@ if (localStorage.getItem('DATE_FORMAT') !== null) {
 }
 if (localStorage.getItem('LIGHT_SHOW_BACKGROUND') !== null) {
   config.lightShowBackground = (localStorage.getItem('LIGHT_SHOW_BACKGROUND') === 'true');
+}
+if (localStorage.getItem('DARK_SHOW_BACKGROUND') !== null) {
+  config.darkShowBackground = (localStorage.getItem('DARK_SHOW_BACKGROUND') === 'true');
+}
+if (isPickedBgColor(localStorage.getItem('LIGHT_BOX_COLOR'))) {
+  config.lightBoxColor = localStorage.getItem('LIGHT_BOX_COLOR');
+}
+if (isPickedBgColor(localStorage.getItem('DARK_BOX_COLOR'))) {
+  config.darkBoxColor = localStorage.getItem('DARK_BOX_COLOR');
 }
 if (localStorage.getItem('DARK_SHOW_BORDER') !== null) {
   config.darkShowBorder = (localStorage.getItem('DARK_SHOW_BORDER') === 'true');
@@ -625,6 +637,9 @@ function sendConfigToPebble() {
     'WEATHER_FORECAST_FLICK_MODE': config.forecastFlickMode,
     'DATE_FORMAT': config.dateFormat,
     'LIGHT_SHOW_BACKGROUND': config.lightShowBackground ? 1 : 0,
+    'DARK_SHOW_BACKGROUND': config.darkShowBackground ? 1 : 0,
+    'LIGHT_BOX_COLOR': bgColorToWatch(config.lightBoxColor),
+    'DARK_BOX_COLOR': bgColorToWatch(config.darkBoxColor),
     'DARK_SHOW_BORDER': config.darkShowBorder ? 1 : 0,
     'VIBRATE_ON_DISCONNECT': config.vibrateOnDisconnect ? 1 : 0,
     'LIGHT_BG_COLOR_ENUM': bgColorToWatch(config.lightBgColor),
@@ -765,6 +780,27 @@ Pebble.addEventListener('webviewclosed', function(e) {
     config.lightShowBackground = dict.LIGHT_SHOW_BACKGROUND.value;
     localStorage.setItem('LIGHT_SHOW_BACKGROUND', config.lightShowBackground);
     console.log('Light show background saved to: ' + config.lightShowBackground);
+    layoutChanged = true;
+  }
+
+  if (dict.DARK_SHOW_BACKGROUND !== undefined) {
+    config.darkShowBackground = dict.DARK_SHOW_BACKGROUND.value;
+    localStorage.setItem('DARK_SHOW_BACKGROUND', config.darkShowBackground);
+    console.log('Dark show background saved to: ' + config.darkShowBackground);
+    layoutChanged = true;
+  }
+
+  if (dict.LIGHT_BOX_COLOR !== undefined) {
+    config.lightBoxColor = pickedBgColor(dict.LIGHT_BOX_COLOR.value);
+    localStorage.setItem('LIGHT_BOX_COLOR', config.lightBoxColor);
+    console.log('Light box color saved to: ' + config.lightBoxColor);
+    layoutChanged = true;
+  }
+
+  if (dict.DARK_BOX_COLOR !== undefined) {
+    config.darkBoxColor = pickedBgColor(dict.DARK_BOX_COLOR.value);
+    localStorage.setItem('DARK_BOX_COLOR', config.darkBoxColor);
+    console.log('Dark box color saved to: ' + config.darkBoxColor);
     layoutChanged = true;
   }
 

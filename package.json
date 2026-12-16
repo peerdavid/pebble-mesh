@@ -1,7 +1,7 @@
 {
   "name": "pebble-mesh",
   "author": "David Peer",
-  "version": "1.76",
+  "version": "1.77",
   "keywords": [
     "clock",
     "minimal",
@@ -98,6 +98,9 @@
       "LEADING_ZERO",
       "SHOW_QUIET_TIME",
       "NEXT_ALARM",
+      "DARK_SHOW_BACKGROUND",
+      "LIGHT_BOX_COLOR",
+      "DARK_BOX_COLOR",
       "CUSTOM_URL",
       "CUSTOM_REGEX_1",
       "CUSTOM_REGEX_2",
