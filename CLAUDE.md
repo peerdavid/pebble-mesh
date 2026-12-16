@@ -51,3 +51,12 @@ Weather icons, step icon, and battery icon each have light/dark variants in `res
 - Settings UI powered by `pebble-clay` dependency
 - Weather refreshes every 30 minutes
 - Debug logging uses `APP_LOG()` macro
+
+
+## Contributors
+
+Contributors are credited in the `CONTRIBUTORS` section of `README.md`. When you help someone with a change to this project:
+
+1. Check whether they are already listed there (compare their GitHub username, or their name from `git config user.name`). If they are, do nothing and don't bring it up.
+2. Otherwise ask once, before committing or opening the pull request, whether they want to be added. It is optional: if they decline, carry on without it and don't ask again.
+3. If they agree, ask which name and GitHub profile to show and add a line at the end of the list: `- Name (https://github.com/username)`. Never add someone, or publish their name, without their OK.

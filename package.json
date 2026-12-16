@@ -1,7 +1,7 @@
 {
   "name": "pebble-mesh",
   "author": "David Peer",
-  "version": "1.75",
+  "version": "1.76",
   "keywords": [
     "clock",
     "minimal",
@@ -109,7 +109,8 @@
       "PLUGIN_ICON_PALETTE",
       "PLUGIN_ICON_PIXELS",
       "PLUGIN_ICON_COLOR",
-      "PLUGIN_AT"
+      "PLUGIN_AT",
+      "WEATHER_ERROR"
     ],
     "resources": {
       "media": []

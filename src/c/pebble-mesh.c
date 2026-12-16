@@ -158,6 +158,14 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     weather_data_updated = true;
   }
 
+  // Read why the phone has no weather. Only shown as long as no
+  // weather was ever received, so that it never replaces good data.
+  Tuple *weather_error_tuple = dict_find(iterator, MESSAGE_KEY_WEATHER_ERROR);
+  if (weather_error_tuple && s_weather_last_received == 0) {
+    snprintf(s_location_buffer, sizeof(s_location_buffer), "%s", weather_error_tuple->value->cstring);
+    info_layers_need_update = true;
+  }
+
   // Read weather condition and update icon
   Tuple *condition_tuple = dict_find(iterator, MESSAGE_KEY_WEATHER_CONDITION);
   if (condition_tuple) {

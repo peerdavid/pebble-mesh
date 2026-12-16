@@ -160,22 +160,20 @@ function getCoordinatesForCityAndFetchWeather(cityName) {
             getWeatherData(latitude, longitude);
           } else {
             console.log('No results found for city: ' + cityName);
-            weatherData.location = config.location + ' Not Found';
-            weatherData.temperature = 'N/A';
-            weatherData.condition = -1;
-            sendDataToPebble();
+            // Only the status, so the forecast on the watch is kept
+            enqueueMessage('not found', {
+              'WEATHER_TEMPERATURE': 'N/A',
+              'WEATHER_LOCATION': cityName + ' Not Found',
+              'WEATHER_CONDITION': -1
+            });
           }
         } catch (e) {
           console.log('Geocoding JSON parse error: ' + e.message);
-          weatherData.location = 'Parse Error';
-          weatherData.temperature = 'N/A';
-          weatherData.condition = -1;
+          sendWeatherError('Parse Error');
         }
       } else {
         console.log('Geocoding request failed with status: ' + xhr.status);
-        weatherData.location = 'Geocode Error';
-        weatherData.temperature = 'N/A';
-        weatherData.condition = -1;
+        sendWeatherError('Geocode Error');
       }
     }
   };
@@ -184,15 +182,11 @@ function getCoordinatesForCityAndFetchWeather(cityName) {
   xhr.timeout = 10000;
   xhr.ontimeout = function() {
     console.log('Geocoding request timed out');
-    weatherData.location = 'Timeout';
-    weatherData.temperature = 'N/A';
-    weatherData.condition = -1;
+    sendWeatherError('Timeout');
   };
   xhr.onerror = function() {
     console.log('Geocoding request network error');
-    weatherData.location = 'Net Error';
-    weatherData.temperature = 'N/A';
-    weatherData.condition = -1;
+    sendWeatherError('Net Error');
   };
   xhr.send();
 }
@@ -230,9 +224,7 @@ function getLocationAndFetchWeather() {
     },
     function(err) {
       console.log('GPS location error: ' + err.message);
-      weatherData.location = 'GPS Error';
-      weatherData.temperature = 'N/A';
-      weatherData.condition = -1;
+      sendWeatherError('GPS Error');
     },
     {
       timeout: 15000,
@@ -401,21 +393,15 @@ function getWeatherData(latitude, longitude) {
             sendDataToPebble();
           } else {
             console.log('Invalid weather response format - no current_weather');
-            weatherData.temperature = 'N/A';
-            weatherData.condition = -1;
-            weatherData.is_day = true;
+            sendWeatherError('No Weather');
           }
         } catch (e) {
           console.log('Weather JSON parse error: ' + e.message);
-          weatherData.temperature = 'Error';
-          weatherData.condition = -1;
-          weatherData.is_day = true;
+          sendWeatherError('Weather Error');
         }
       } else {
         console.log('Weather request failed with status: ' + xhr.status + ', response: ' + xhr.responseText);
-        weatherData.temperature = 'Error';
-        weatherData.condition = -1;
-        weatherData.is_day = true;
+        sendWeatherError('Weather Error');
       }
     }
   };
@@ -424,15 +410,11 @@ function getWeatherData(latitude, longitude) {
   xhr.timeout = 15000;
   xhr.ontimeout = function() {
     console.log('Weather request timed out');
-    weatherData.temperature = 'Timeout';
-    weatherData.condition = -1;
-    weatherData.is_day = true;
+    sendWeatherError('Timeout');
   };
   xhr.onerror = function() {
     console.log('Weather request network error');
-    weatherData.temperature = 'Net Error';
-    weatherData.condition = -1;
-    weatherData.is_day = true;
+    sendWeatherError('Net Error');
   };
   xhr.send();
 }
@@ -481,6 +463,7 @@ function fetchCustomUrl() {
   xhr.onreadystatechange = function() {
     if (xhr.readyState === 4) {
       if (xhr.status === 200) {
+        localStorage.setItem('CUSTOM_LAST_UPDATE', Date.now());
         var text = (xhr.responseText || '').trim();
         var line1 = re1 ? extractLine(text, re1) : text.substring(0, 32);
         var line2 = re2 ? extractLine(text, re2) : '';
@@ -492,7 +475,8 @@ function fetchCustomUrl() {
         }
         if (line2 === null) line2 = '';
         console.log('Custom lines: [' + line1 + '] | [' + line2 + ']');
-        enqueueMessage('custom_data', { 'CUSTOM_LINE_1': line1, 'CUSTOM_LINE_2': line2 });
+        enqueueMessage('custom_data', { 'CUSTOM_LINE_1': line1, 'CUSTOM_LINE_2': line2 },
+          function() { localStorage.removeItem('CUSTOM_LAST_UPDATE'); });
       } else {
         // Transient failure - keep showing the last known-good value on the watch
         // instead of overwriting it (same approach as weather).
@@ -620,6 +604,12 @@ function sendDataToPebble() {
       'HOURLY_PRECIP': weatherData.hourlyPrecip
     });
   }
+}
+
+// Tells the watch why there is no weather. The watch only shows it as long as it
+// never received any weather, so an error never replaces good data.
+function sendWeatherError(text) {
+  enqueueMessage('weather error', { 'WEATHER_ERROR': text });
 }
 
 // Event listeners from app
@@ -827,22 +817,21 @@ function startPlugins() {
   ], enqueueMessage);
 }
 
-// Update weather/custom data every 30 minutes, counted from the last weather
-// that was received. The phone app restarts this script whenever the watch
-// reconnects: a timer that starts over each time would let the weather get far
-// older than that, or never update it at all on a shaky connection.
+// Update weather and custom data every 30 minutes, each counted from when it was
+// last received (timestamp in localStorage). The phone app restarts this script
+// whenever the watch reconnects: a timer that starts over each time would let
+// the data get far older than that, or never update it on a shaky connection.
 var UPDATE_INTERVAL_MS = 30 * 60 * 1000;
 
-function periodicUpdate() {
-  var lastUpdate = Number(localStorage.getItem('WEATHER_LAST_UPDATE')) || 0;
+function startPeriodicUpdate(timestampKey, update) {
+  var lastUpdate = Number(localStorage.getItem(timestampKey)) || 0;
   var wait = lastUpdate + UPDATE_INTERVAL_MS - Date.now();
   if (wait <= 0 || wait > UPDATE_INTERVAL_MS) { // due, or the clock was changed
-    console.log('Periodic update');
-    fetchWeatherForLocation();
-    if (isCustomDataNeeded()) fetchCustomUrl();
+    console.log('Periodic update: ' + timestampKey);
+    update();
     wait = UPDATE_INTERVAL_MS;
   }
-  setTimeout(periodicUpdate, wait);
+  setTimeout(function() { startPeriodicUpdate(timestampKey, update); }, wait);
 }
 
 
@@ -853,7 +842,12 @@ Pebble.addEventListener('ready', function() {
   sendConfigToPebble();
   startPlugins();
   // A bit later, as a watchface that just started asks for the weather itself
-  setTimeout(periodicUpdate, 10 * 1000);
+  setTimeout(function() {
+    startPeriodicUpdate('WEATHER_LAST_UPDATE', fetchWeatherForLocation);
+    startPeriodicUpdate('CUSTOM_LAST_UPDATE', function() {
+      if (isCustomDataNeeded()) fetchCustomUrl();
+    });
+  }, 10 * 1000);
 });
 
 
