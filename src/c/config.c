@@ -22,6 +22,7 @@ int s_dark_bg_color = BG_COLOR_BLACK; // Background color for dark theme (BgColo
 int s_leading_zero = 1; // 1 = 07:30, 0 = 7:30 (12h clock only)
 int s_show_quiet_time = 1; // 1 = show a small moon while Quiet Time is on
 int s_next_alarm = NEXT_ALARM_CENTER;
+int s_rain_line = 0;
 
 InfoLayer s_info_layers[NUM_INFO_LAYERS];
 InfoType s_layer_assignments[NUM_INFO_LAYERS] = {
@@ -363,6 +364,16 @@ void save_next_alarm_to_storage() {
 void load_next_alarm_from_storage() {
   if (persist_exists(PERSIST_KEY_NEXT_ALARM)) {
     s_next_alarm = persist_read_int(PERSIST_KEY_NEXT_ALARM);
+  }
+}
+
+void save_rain_line_to_storage() {
+  persist_write_int(PERSIST_KEY_RAIN_LINE, s_rain_line);
+}
+
+void load_rain_line_from_storage() {
+  if (persist_exists(PERSIST_KEY_RAIN_LINE)) {
+    s_rain_line = persist_read_int(PERSIST_KEY_RAIN_LINE);
   }
 }
 

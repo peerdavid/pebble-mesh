@@ -203,6 +203,16 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     weather_data_updated = true;
   }
 
+  // Read when it rains. The watch picks the text itself (see weather.c), so it
+  // stays right without the phone.
+  Tuple *rain_start_tuple = dict_find(iterator, MESSAGE_KEY_RAIN_START);
+  Tuple *rain_end_tuple = dict_find(iterator, MESSAGE_KEY_RAIN_END);
+  if (rain_start_tuple && rain_end_tuple) {
+    s_rain_start = (time_t)rain_start_tuple->value->int32;
+    s_rain_end = (time_t)rain_end_tuple->value->int32;
+    weather_data_updated = true;
+  }
+
   // Read is_day. It arrives with every weather push (every 30 minutes), so
   // only react when the value actually flipped - a full update_colors() pass
   // reloads all icons, drops the frame cache and rebuilds every quadrant.
@@ -404,6 +414,17 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     }
   }
 
+  // Read rain line
+  Tuple *rain_line_tuple = dict_find(iterator, MESSAGE_KEY_RAIN_LINE);
+  if (rain_line_tuple) {
+    int new_val = (int)rain_line_tuple->value->int32;
+    if (new_val != s_rain_line) {
+      s_rain_line = new_val;
+      save_rain_line_to_storage();
+      info_layers_need_update = true;
+    }
+  }
+
   // Read vibrate on disconnect
   Tuple *vibrate_tuple = dict_find(iterator, MESSAGE_KEY_VIBRATE_ON_DISCONNECT);
   if (vibrate_tuple) {
@@ -507,11 +528,13 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
 // full-screen frame layer instead forces a whole-display refresh every
 // minute, which wastes battery.
 static void mark_time_dependent_info_layers_dirty(bool plugins_changed) {
+  bool sub_line_changed = update_temperature_sub_line();
   for (int i = 0; i < NUM_INFO_LAYERS; i++) {
     InfoType type = s_layer_assignments[i];
     if (s_info_layers[i].layer &&
         (type == INFO_TYPE_STEPS || type == INFO_TYPE_HEART_RATE || type == INFO_TYPE_CALENDAR ||
-         (type == INFO_TYPE_PLUGIN && plugins_changed))) {
+         (type == INFO_TYPE_PLUGIN && plugins_changed) ||
+         (type == INFO_TYPE_TEMPERATURE && sub_line_changed))) {
       layer_mark_dirty(s_info_layers[i].layer);
     }
   }
@@ -1467,6 +1490,7 @@ static void init() {
   load_leading_zero_from_storage();
   load_show_quiet_time_from_storage();
   load_next_alarm_from_storage();
+  load_rain_line_from_storage();
   load_custom_lines_from_storage();
   plugin_load_from_storage();
 

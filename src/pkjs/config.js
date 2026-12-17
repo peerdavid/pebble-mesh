@@ -354,6 +354,13 @@ module.exports = [
         ]
       },
       {
+        "type": "toggle",
+        "messageKey": "RAIN_LINE",
+        "label": "Rain Line",
+        "description": "When rain is less than 4 hours away, show \"Rain at 4 PM\" instead of the city under the temperature, then \"Rain until 6 PM\".",
+        "defaultValue": false
+      },
+      {
         "type": "select",
         "messageKey": "WEATHER_FORECAST_FLICK_MODE",
         "label": "Forecast Trigger",

@@ -48,8 +48,11 @@
 #define PERSIST_KEY_SHOW_QUIET_TIME 38
 #define PERSIST_KEY_NEXT_ALARM 39
 // Keys 40-63 hold the plugin corners (see plugin.c)
+#define PERSIST_KEY_RAIN_LINE 64
 #define PERSIST_KEY_LIGHT_BOX_COLOR 65
 #define PERSIST_KEY_DARK_BOX_COLOR 66
+#define PERSIST_KEY_RAIN_START 69
+#define PERSIST_KEY_RAIN_END 70
 
 // Background color choices. Must match BG_COLOR_ENUM in src/pkjs/index.js.
 // The settings UI only offers WHITE, BLACK and GRAY on BW platforms. Color
@@ -158,6 +161,7 @@ typedef enum {
   NEXT_ALARM_BOTTOM = 2  // round displays only
 } NextAlarmPosition;
 extern int s_next_alarm;
+extern int s_rain_line; // 1 = rain times replace the location while rain is near
 extern char s_custom_line1[33]; // Extracted first line (large font)
 extern char s_custom_line2[33]; // Extracted second line (small font), empty = single line
 extern time_t s_custom_data_last_received; // 0 = never received live data
@@ -199,6 +203,8 @@ void save_show_quiet_time_to_storage();
 void load_show_quiet_time_from_storage();
 void save_next_alarm_to_storage();
 void load_next_alarm_from_storage();
+void save_rain_line_to_storage();
+void load_rain_line_from_storage();
 void save_custom_lines_to_storage();
 void load_custom_lines_from_storage();
 bool is_dark_theme();
