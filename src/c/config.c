@@ -24,6 +24,7 @@ int s_show_quiet_time = 1; // 1 = show a small moon while Quiet Time is on
 int s_next_alarm = NEXT_ALARM_CENTER;
 int s_rain_line = 0;
 int s_step_ring = 0;
+int s_calm_quiet_time = 0;
 
 InfoLayer s_info_layers[NUM_INFO_LAYERS];
 InfoType s_layer_assignments[NUM_INFO_LAYERS] = {
@@ -385,6 +386,16 @@ void save_step_ring_to_storage() {
 void load_step_ring_from_storage() {
   if (persist_exists(PERSIST_KEY_STEP_RING)) {
     s_step_ring = persist_read_int(PERSIST_KEY_STEP_RING);
+  }
+}
+
+void save_calm_quiet_time_to_storage() {
+  persist_write_int(PERSIST_KEY_CALM_QUIET_TIME, s_calm_quiet_time);
+}
+
+void load_calm_quiet_time_from_storage() {
+  if (persist_exists(PERSIST_KEY_CALM_QUIET_TIME)) {
+    s_calm_quiet_time = persist_read_int(PERSIST_KEY_CALM_QUIET_TIME);
   }
 }
 

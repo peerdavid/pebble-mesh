@@ -43,6 +43,9 @@ static bool s_alarm_next_to_date;
 // Double-flick detection for weather detail screen
 #define DOUBLE_FLICK_WINDOW_MS 1500
 
+// How long a flick brings everything back during a calm Quiet Time
+#define CALM_PEEK_MS 5000
+
 // How old phone-fetched data (weather, custom URL) may get before a window
 // re-appearance triggers a new request. Matches the phone's own 30-minute
 // refresh interval. Without this check, every return from a notification or
@@ -57,6 +60,8 @@ static AppTimer *s_animation_timer = NULL;
 static int s_animation_refreshes_left = 0; // characters of the time still to type
 static bool s_last_was_dark = false;
 static bool s_last_was_quiet = false;
+static bool s_is_calm = false; // corners and lines are hidden
+static AppTimer *s_calm_peek_timer = NULL;
 static int s_last_ring_percent = -1;
 
 // Cached rendering of the frame layer (background, border, mesh). The frame
@@ -84,6 +89,7 @@ static void try_start_animation_timer();
 static void try_stop_animation_timer();
 static void draw_frame(Layer *layer, GContext *ctx);
 static void invalidate_frame_cache();
+static void update_calm();
 static void update_step_ring();
 static void draw_animation(Layer *layer, GContext *ctx);
 static void draw_time(Layer *layer, GContext *ctx);
@@ -440,6 +446,17 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     }
   }
 
+  // Read calm Quiet Time
+  Tuple *calm_quiet_time_tuple = dict_find(iterator, MESSAGE_KEY_CALM_QUIET_TIME);
+  if (calm_quiet_time_tuple) {
+    int new_val = (int)calm_quiet_time_tuple->value->int32;
+    if (new_val != s_calm_quiet_time) {
+      s_calm_quiet_time = new_val;
+      save_calm_quiet_time_to_storage();
+      update_calm();
+    }
+  }
+
   // Read vibrate on disconnect
   Tuple *vibrate_tuple = dict_find(iterator, MESSAGE_KEY_VIBRATE_ON_DISCONNECT);
   if (vibrate_tuple) {
@@ -621,6 +638,27 @@ static void update_step_ring() {
   }
 }
 
+// Calm Quiet Time: only the time, date, next alarm, moon, border and (if
+// enabled) the mesh are left
+static void update_calm() {
+  bool calm = s_calm_quiet_time && quiet_time_is_active() && !s_calm_peek_timer;
+  if (calm == s_is_calm) {
+    return;
+  }
+  s_is_calm = calm;
+  layer_set_hidden(s_animation_layer, calm);
+  for (int i = 0; i < NUM_INFO_LAYERS; i++) {
+    layer_set_hidden(s_info_layers[i].layer, calm);
+  }
+  weather_forecast_set_calm(calm);
+  invalidate_frame_cache(); // the box behind the time
+}
+
+static void calm_peek_over(void *data) {
+  s_calm_peek_timer = NULL;
+  update_calm();
+}
+
 static void update_time() {
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Update time");
   time_t temp = time(NULL);
@@ -638,6 +676,7 @@ static void update_time() {
 
   update_step_count();
   update_step_ring();
+  update_calm();
   update_heart_rate();
   update_day();
   PluginChange plugins_change = plugin_update_countdowns();
@@ -812,14 +851,16 @@ static void draw_frame(Layer *layer, GContext *ctx) {
 
   // The box in the middle, behind the time and the date. We draw it exactly from
   // the upper to the lower animated line in the same length. In the color of the
-  // background it is invisible.
+  // background it is invisible. Without the lines (calm Quiet Time) there is none.
   const int max_line_length = bounds.size.w * 0.8;
   const int line_x_start_full = (bounds.size.w - max_line_length) / 2;
   const int time_y = bounds.size.h / 2;
   const int line_y_upper = time_y - TIME_LINE_OFFSET;
   const int line_y_lower = time_y + TIME_LINE_OFFSET;
-  graphics_context_set_fill_color(ctx, get_box_color());
-  graphics_fill_rect(ctx, GRect(line_x_start_full, line_y_upper + 4, max_line_length, line_y_lower - line_y_upper - 7), 0, GCornerNone);
+  if (!s_is_calm) {
+    graphics_context_set_fill_color(ctx, get_box_color());
+    graphics_fill_rect(ctx, GRect(line_x_start_full, line_y_upper + 4, max_line_length, line_y_lower - line_y_upper - 7), 0, GCornerNone);
+  }
 
   // Dots (mesh pattern)
   if (s_enable_mesh) {
@@ -1169,6 +1210,17 @@ static void tap_handler(AccelAxisType axis, int32_t direction) {
   if (s_is_vibrating) {
     APP_LOG(APP_LOG_LEVEL_DEBUG, "Ignoring tap during vibration");
     return;
+  }
+
+  // The first flick during a calm Quiet Time only brings everything back, unless
+  // there is a forecast to dismiss. It still counts as the first one of a double
+  // flick.
+  if (s_is_calm && !weather_forecast_is_visible()) {
+    s_calm_peek_timer = app_timer_register(CALM_PEEK_MS, calm_peek_over, NULL);
+    update_calm();
+    if (s_weather_forecast_flick_mode == 1) {
+      return;
+    }
   }
 
   // If flick mode is disabled, ignore flicks entirely
@@ -1522,6 +1574,7 @@ static void init() {
   load_next_alarm_from_storage();
   load_rain_line_from_storage();
   load_step_ring_from_storage();
+  load_calm_quiet_time_from_storage();
   load_custom_lines_from_storage();
   plugin_load_from_storage();
 

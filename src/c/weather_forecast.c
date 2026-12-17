@@ -734,5 +734,13 @@ void weather_forecast_show() {
 }
 
 bool weather_forecast_is_visible() {
-  return s_is_visible;
+  return s_is_visible && !layer_get_hidden(s_forecast_top_layer);
+}
+
+// Hides a forecast that stays until it is dismissed, without dismissing it.
+// One that was opened for a few seconds may finish.
+void weather_forecast_set_calm(bool calm) {
+  bool hidden = calm && forecast_display_ms() == 0;
+  layer_set_hidden(s_forecast_top_layer, hidden);
+  layer_set_hidden(s_forecast_bottom_layer, hidden);
 }

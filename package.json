@@ -105,6 +105,7 @@
       "RAIN_START",
       "RAIN_END",
       "STEP_RING",
+      "CALM_QUIET_TIME",
       "CUSTOM_URL",
       "CUSTOM_REGEX_1",
       "CUSTOM_REGEX_2",

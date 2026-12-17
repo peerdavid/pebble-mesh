@@ -30,6 +30,7 @@ var config = {
   nextAlarm: '1', // Next alarm: 0 = off, 1 = next to the date, 2 = bottom
   rainLine: false, // Show when it rains instead of the location
   stepRing: false, // The outer ring shows the step progress (round watches)
+  calmQuietTime: false, // Show only time, date and alarm during Quiet Time
   customUrl: '', // URL to fetch custom data from
   customRegexLine1: '', // regex to extract the big line; empty = whole page is line 1
   customRegexLine2: '' // regex to extract the small line; empty = no second line
@@ -165,6 +166,9 @@ if (localStorage.getItem('RAIN_LINE') !== null) {
 }
 if (localStorage.getItem('STEP_RING') !== null) {
   config.stepRing = (localStorage.getItem('STEP_RING') === 'true');
+}
+if (localStorage.getItem('CALM_QUIET_TIME') !== null) {
+  config.calmQuietTime = (localStorage.getItem('CALM_QUIET_TIME') === 'true');
 }
 if (localStorage.getItem('CUSTOM_URL') !== null) {
   config.customUrl = localStorage.getItem('CUSTOM_URL');
@@ -689,7 +693,8 @@ function sendConfigToPebble() {
     'SHOW_QUIET_TIME': config.showQuietTime ? 1 : 0,
     'NEXT_ALARM': Number(config.nextAlarm),
     'RAIN_LINE': config.rainLine ? 1 : 0,
-    'STEP_RING': config.stepRing ? 1 : 0
+    'STEP_RING': config.stepRing ? 1 : 0,
+    'CALM_QUIET_TIME': config.calmQuietTime ? 1 : 0
   });
 }
 
@@ -911,6 +916,13 @@ Pebble.addEventListener('webviewclosed', function(e) {
     config.stepRing = dict.STEP_RING.value;
     localStorage.setItem('STEP_RING', config.stepRing);
     console.log('Step ring saved to: ' + config.stepRing);
+    layoutChanged = true;
+  }
+
+  if (dict.CALM_QUIET_TIME !== undefined) {
+    config.calmQuietTime = dict.CALM_QUIET_TIME.value;
+    localStorage.setItem('CALM_QUIET_TIME', config.calmQuietTime);
+    console.log('Calm quiet time saved to: ' + config.calmQuietTime);
     layoutChanged = true;
   }
 

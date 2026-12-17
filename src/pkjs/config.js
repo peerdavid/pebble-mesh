@@ -66,6 +66,13 @@ module.exports = [
         "defaultValue": true
       },
       {
+        "type": "toggle",
+        "messageKey": "CALM_QUIET_TIME",
+        "label": "Calm Quiet Time",
+        "description": "Show only the time, date and next alarm while Quiet Time is on. Flick your wrist to see everything for a few seconds.",
+        "defaultValue": false
+      },
+      {
         "type": "select",
         "messageKey": "NEXT_ALARM",
         "label": "Next Alarm",

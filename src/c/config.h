@@ -52,6 +52,7 @@
 #define PERSIST_KEY_LIGHT_BOX_COLOR 65
 #define PERSIST_KEY_DARK_BOX_COLOR 66
 #define PERSIST_KEY_STEP_RING 67
+#define PERSIST_KEY_CALM_QUIET_TIME 68
 #define PERSIST_KEY_RAIN_START 69
 #define PERSIST_KEY_RAIN_END 70
 
@@ -164,6 +165,7 @@ typedef enum {
 extern int s_next_alarm;
 extern int s_rain_line; // 1 = rain times replace the location while rain is near
 extern int s_step_ring; // 1 = the outer ring shows the steps (round displays)
+extern int s_calm_quiet_time; // 1 = only time, date and alarm during Quiet Time
 extern char s_custom_line1[33]; // Extracted first line (large font)
 extern char s_custom_line2[33]; // Extracted second line (small font), empty = single line
 extern time_t s_custom_data_last_received; // 0 = never received live data
@@ -209,6 +211,8 @@ void save_rain_line_to_storage();
 void load_rain_line_from_storage();
 void save_step_ring_to_storage();
 void load_step_ring_from_storage();
+void save_calm_quiet_time_to_storage();
+void load_calm_quiet_time_from_storage();
 void save_custom_lines_to_storage();
 void load_custom_lines_from_storage();
 bool is_dark_theme();
