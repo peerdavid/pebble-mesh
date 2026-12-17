@@ -22,6 +22,10 @@ int s_dark_bg_color = BG_COLOR_BLACK; // Background color for dark theme (BgColo
 int s_leading_zero = 1; // 1 = 07:30, 0 = 7:30 (12h clock only)
 int s_show_quiet_time = 1; // 1 = show a small moon while Quiet Time is on
 int s_next_alarm = NEXT_ALARM_CENTER;
+int s_rain_line = 0;
+int s_step_ring = 0;
+int s_calm_quiet_time = 0;
+int s_translate_date = 0;
 
 InfoLayer s_info_layers[NUM_INFO_LAYERS];
 InfoType s_layer_assignments[NUM_INFO_LAYERS] = {
@@ -363,6 +367,46 @@ void save_next_alarm_to_storage() {
 void load_next_alarm_from_storage() {
   if (persist_exists(PERSIST_KEY_NEXT_ALARM)) {
     s_next_alarm = persist_read_int(PERSIST_KEY_NEXT_ALARM);
+  }
+}
+
+void save_rain_line_to_storage() {
+  persist_write_int(PERSIST_KEY_RAIN_LINE, s_rain_line);
+}
+
+void load_rain_line_from_storage() {
+  if (persist_exists(PERSIST_KEY_RAIN_LINE)) {
+    s_rain_line = persist_read_int(PERSIST_KEY_RAIN_LINE);
+  }
+}
+
+void save_step_ring_to_storage() {
+  persist_write_int(PERSIST_KEY_STEP_RING, s_step_ring);
+}
+
+void load_step_ring_from_storage() {
+  if (persist_exists(PERSIST_KEY_STEP_RING)) {
+    s_step_ring = persist_read_int(PERSIST_KEY_STEP_RING);
+  }
+}
+
+void save_calm_quiet_time_to_storage() {
+  persist_write_int(PERSIST_KEY_CALM_QUIET_TIME, s_calm_quiet_time);
+}
+
+void load_calm_quiet_time_from_storage() {
+  if (persist_exists(PERSIST_KEY_CALM_QUIET_TIME)) {
+    s_calm_quiet_time = persist_read_int(PERSIST_KEY_CALM_QUIET_TIME);
+  }
+}
+
+void save_translate_date_to_storage() {
+  persist_write_int(PERSIST_KEY_TRANSLATE_DATE, s_translate_date);
+}
+
+void load_translate_date_from_storage() {
+  if (persist_exists(PERSIST_KEY_TRANSLATE_DATE)) {
+    s_translate_date = persist_read_int(PERSIST_KEY_TRANSLATE_DATE);
   }
 }
 

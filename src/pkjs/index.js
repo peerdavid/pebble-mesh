@@ -28,6 +28,10 @@ var config = {
   leadingZero: true, // 12h time: show 07:30 instead of 7:30
   showQuietTime: true, // Show a small moon while Quiet Time is on
   nextAlarm: '1', // Next alarm: 0 = off, 1 = next to the date, 2 = bottom
+  rainLine: false, // Show when it rains instead of the location
+  stepRing: false, // The outer ring shows the step progress (round watches)
+  calmQuietTime: false, // Show only time, date and alarm during Quiet Time
+  translateDate: false, // Day and month names in the language of the watch
   customUrl: '', // URL to fetch custom data from
   customRegexLine1: '', // regex to extract the big line; empty = whole page is line 1
   customRegexLine2: '' // regex to extract the small line; empty = no second line
@@ -158,6 +162,18 @@ if (localStorage.getItem('SHOW_QUIET_TIME') !== null) {
 if (localStorage.getItem('NEXT_ALARM') !== null) {
   config.nextAlarm = localStorage.getItem('NEXT_ALARM');
 }
+if (localStorage.getItem('RAIN_LINE') !== null) {
+  config.rainLine = (localStorage.getItem('RAIN_LINE') === 'true');
+}
+if (localStorage.getItem('STEP_RING') !== null) {
+  config.stepRing = (localStorage.getItem('STEP_RING') === 'true');
+}
+if (localStorage.getItem('CALM_QUIET_TIME') !== null) {
+  config.calmQuietTime = (localStorage.getItem('CALM_QUIET_TIME') === 'true');
+}
+if (localStorage.getItem('TRANSLATE_DATE') !== null) {
+  config.translateDate = (localStorage.getItem('TRANSLATE_DATE') === 'true');
+}
 if (localStorage.getItem('CUSTOM_URL') !== null) {
   config.customUrl = localStorage.getItem('CUSTOM_URL');
 }
@@ -176,6 +192,7 @@ var weatherData = {
   is_day: true,   // Default to true (day)
   sunriseMinute: null,   // Sunrise in minutes after midnight, null = unknown
   daylightMinutes: null, // Minutes from sunrise to sunset
+  rain: { start: 0, end: 0 }, // See findRain
   hourlyTemps: '',   // Comma-separated 12h hourly temperatures
   hourlyPrecip: '',  // Comma-separated 12h hourly precipitation probabilities
   forecast: [
@@ -219,7 +236,9 @@ function getCoordinatesForCityAndFetchWeather(cityName) {
             enqueueMessage('not found', {
               'WEATHER_TEMPERATURE': 'N/A',
               'WEATHER_LOCATION': cityName + ' Not Found',
-              'WEATHER_CONDITION': -1
+              'WEATHER_CONDITION': -1,
+              'RAIN_START': 0,
+              'RAIN_END': 0
             });
           }
         } catch (e) {
@@ -357,6 +376,38 @@ function parseLocationTime(str, utcOffsetSeconds) {
   return new Date(Date.parse(str + ':00Z') - utcOffsetSeconds * 1000);
 }
 
+// WMO weather codes of drizzle, rain, showers and thunderstorms (not snow)
+function isRain(code) {
+  return (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+}
+
+// Start and end of the next (or current) rain in seconds since 1970, both 0 if
+// there is none in the forecast. An hour counts as rain if its weather code says
+// so and the chance is at least 50% (or unknown). A dry break of one hour
+// doesn't end it.
+function findRain(response) {
+  var rain = { start: 0, end: 0 };
+  var chances = response.hourly.precipitation_probability || [];
+  var now = Date.now() / 1000;
+  for (var i = 0; i < response.hourly.time.length; i++) {
+    // The forecast describes the hour before its time stamp
+    var end = parseLocationTime(response.hourly.time[i], response.utc_offset_seconds || 0) / 1000;
+    var start = end - 3600;
+    if (end <= now) continue;
+
+    var likely = chances[i] == null || chances[i] >= 50;
+    var wet = isRain(response.hourly.weather_code[i]) && likely;
+    if (start <= now && isRain(response.current_weather.weathercode)) wet = true;
+    if (wet) {
+      if (!rain.start) rain.start = start;
+      rain.end = end;
+    } else if (rain.start && start > rain.end) {
+      break;
+    }
+  }
+  return rain;
+}
+
 // Function to get weather data from Open-Meteo API
 function getWeatherData(latitude, longitude) {
   // Request sunrise and sunset for today, along with current weather and hourly
@@ -431,6 +482,9 @@ function getWeatherData(latitude, longitude) {
                 console.log('Forecast: now=' + weatherData.forecast[0].temp + '/' + weatherData.forecast[0].condition +
                             ' +1d=' + weatherData.forecast[1].temp + '/' + weatherData.forecast[1].condition +
                             ' +2d=' + weatherData.forecast[2].temp + '/' + weatherData.forecast[2].condition);
+
+                weatherData.rain = findRain(response);
+                console.log('Rain: ' + weatherData.rain.start + ' - ' + weatherData.rain.end);
 
                 // Extract 24 hours of today's data for the bottom bar graph (hours
                 // 0-23). The hourly data starts at today's midnight.
@@ -641,7 +695,11 @@ function sendConfigToPebble() {
     'DARK_BG_COLOR_ENUM': bgColorToWatch(config.darkBgColor),
     'LEADING_ZERO': config.leadingZero ? 1 : 0,
     'SHOW_QUIET_TIME': config.showQuietTime ? 1 : 0,
-    'NEXT_ALARM': Number(config.nextAlarm)
+    'NEXT_ALARM': Number(config.nextAlarm),
+    'RAIN_LINE': config.rainLine ? 1 : 0,
+    'STEP_RING': config.stepRing ? 1 : 0,
+    'CALM_QUIET_TIME': config.calmQuietTime ? 1 : 0,
+    'TRANSLATE_DATE': config.translateDate ? 1 : 0
   });
 }
 
@@ -662,7 +720,9 @@ function sendDataToPebble() {
       'FORECAST_TEMP_3': weatherData.forecast[2].temp,
       'FORECAST_CONDITION_1': weatherData.forecast[0].condition,
       'FORECAST_CONDITION_2': weatherData.forecast[1].condition,
-      'FORECAST_CONDITION_3': weatherData.forecast[2].condition
+      'FORECAST_CONDITION_3': weatherData.forecast[2].condition,
+      'RAIN_START': weatherData.rain.start,
+      'RAIN_END': weatherData.rain.end
     };
     if (weatherData.sunriseMinute !== null) {
       weather['SUNRISE_MINUTE'] = weatherData.sunriseMinute;
@@ -847,6 +907,34 @@ Pebble.addEventListener('webviewclosed', function(e) {
     config.nextAlarm = dict.NEXT_ALARM.value;
     localStorage.setItem('NEXT_ALARM', config.nextAlarm);
     console.log('Next alarm saved to: ' + config.nextAlarm);
+    layoutChanged = true;
+  }
+
+  if (dict.RAIN_LINE !== undefined) {
+    config.rainLine = dict.RAIN_LINE.value;
+    localStorage.setItem('RAIN_LINE', config.rainLine);
+    console.log('Rain line saved to: ' + config.rainLine);
+    layoutChanged = true;
+  }
+
+  if (dict.STEP_RING !== undefined) {
+    config.stepRing = dict.STEP_RING.value;
+    localStorage.setItem('STEP_RING', config.stepRing);
+    console.log('Step ring saved to: ' + config.stepRing);
+    layoutChanged = true;
+  }
+
+  if (dict.CALM_QUIET_TIME !== undefined) {
+    config.calmQuietTime = dict.CALM_QUIET_TIME.value;
+    localStorage.setItem('CALM_QUIET_TIME', config.calmQuietTime);
+    console.log('Calm quiet time saved to: ' + config.calmQuietTime);
+    layoutChanged = true;
+  }
+
+  if (dict.TRANSLATE_DATE !== undefined) {
+    config.translateDate = dict.TRANSLATE_DATE.value;
+    localStorage.setItem('TRANSLATE_DATE', config.translateDate);
+    console.log('Translate date saved to: ' + config.translateDate);
     layoutChanged = true;
   }
 

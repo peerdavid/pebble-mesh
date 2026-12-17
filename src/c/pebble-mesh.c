@@ -43,6 +43,9 @@ static bool s_alarm_next_to_date;
 // Double-flick detection for weather detail screen
 #define DOUBLE_FLICK_WINDOW_MS 1500
 
+// How long a flick brings everything back during a calm Quiet Time
+#define CALM_PEEK_MS 5000
+
 // How old phone-fetched data (weather, custom URL) may get before a window
 // re-appearance triggers a new request. Matches the phone's own 30-minute
 // refresh interval. Without this check, every return from a notification or
@@ -57,6 +60,9 @@ static AppTimer *s_animation_timer = NULL;
 static int s_animation_refreshes_left = 0; // characters of the time still to type
 static bool s_last_was_dark = false;
 static bool s_last_was_quiet = false;
+static bool s_is_calm = false; // corners and lines are hidden
+static AppTimer *s_calm_peek_timer = NULL;
+static int s_last_ring_percent = -1;
 
 // Cached rendering of the frame layer (background, border, mesh). The frame
 // only changes with theme/config, but its update proc runs on every render
@@ -72,7 +78,7 @@ static bool s_is_vibrating = false;
 
 // Buffer to hold the time string (e.g., "12:34" or "23:59")
 static char s_time_buffer[9];
-static char s_date_buffer[20];
+static char s_date_buffer[40]; // translated names can take 2-3 bytes per letter
 
 // Forward declarations
 static void update_time();
@@ -83,6 +89,8 @@ static void try_start_animation_timer();
 static void try_stop_animation_timer();
 static void draw_frame(Layer *layer, GContext *ctx);
 static void invalidate_frame_cache();
+static void update_calm();
+static void update_step_ring();
 static void draw_animation(Layer *layer, GContext *ctx);
 static void draw_time(Layer *layer, GContext *ctx);
 static void draw_date(Layer *layer, GContext *ctx);
@@ -203,6 +211,16 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     weather_data_updated = true;
   }
 
+  // Read when it rains. The watch picks the text itself (see weather.c), so it
+  // stays right without the phone.
+  Tuple *rain_start_tuple = dict_find(iterator, MESSAGE_KEY_RAIN_START);
+  Tuple *rain_end_tuple = dict_find(iterator, MESSAGE_KEY_RAIN_END);
+  if (rain_start_tuple && rain_end_tuple) {
+    s_rain_start = (time_t)rain_start_tuple->value->int32;
+    s_rain_end = (time_t)rain_end_tuple->value->int32;
+    weather_data_updated = true;
+  }
+
   // Read is_day. It arrives with every weather push (every 30 minutes), so
   // only react when the value actually flipped - a full update_colors() pass
   // reloads all icons, drops the frame cache and rebuilds every quadrant.
@@ -245,6 +263,7 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
       APP_LOG(APP_LOG_LEVEL_DEBUG, "Step goal changed to: %d", s_step_goal);
       // Redraw steps info layer to update the progress bar
       info_layers_need_update = true;
+      update_step_ring();
     }
   }
 
@@ -404,6 +423,51 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     }
   }
 
+  // Read rain line
+  Tuple *rain_line_tuple = dict_find(iterator, MESSAGE_KEY_RAIN_LINE);
+  if (rain_line_tuple) {
+    int new_val = (int)rain_line_tuple->value->int32;
+    if (new_val != s_rain_line) {
+      s_rain_line = new_val;
+      save_rain_line_to_storage();
+      info_layers_need_update = true;
+    }
+  }
+
+  // Read step ring
+  Tuple *step_ring_tuple = dict_find(iterator, MESSAGE_KEY_STEP_RING);
+  if (step_ring_tuple) {
+    int new_val = (int)step_ring_tuple->value->int32;
+    if (new_val != s_step_ring) {
+      s_step_ring = new_val;
+      save_step_ring_to_storage();
+      update_step_ring();
+      info_layers_need_update = true; // the shoe is filled only without the ring
+    }
+  }
+
+  // Read calm Quiet Time
+  Tuple *calm_quiet_time_tuple = dict_find(iterator, MESSAGE_KEY_CALM_QUIET_TIME);
+  if (calm_quiet_time_tuple) {
+    int new_val = (int)calm_quiet_time_tuple->value->int32;
+    if (new_val != s_calm_quiet_time) {
+      s_calm_quiet_time = new_val;
+      save_calm_quiet_time_to_storage();
+      update_calm();
+    }
+  }
+
+  // Read translate date
+  Tuple *translate_date_tuple = dict_find(iterator, MESSAGE_KEY_TRANSLATE_DATE);
+  if (translate_date_tuple) {
+    int new_val = (int)translate_date_tuple->value->int32;
+    if (new_val != s_translate_date) {
+      s_translate_date = new_val;
+      save_translate_date_to_storage();
+      update_time();
+    }
+  }
+
   // Read vibrate on disconnect
   Tuple *vibrate_tuple = dict_find(iterator, MESSAGE_KEY_VIBRATE_ON_DISCONNECT);
   if (vibrate_tuple) {
@@ -507,11 +571,13 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
 // full-screen frame layer instead forces a whole-display refresh every
 // minute, which wastes battery.
 static void mark_time_dependent_info_layers_dirty(bool plugins_changed) {
+  bool sub_line_changed = update_temperature_sub_line();
   for (int i = 0; i < NUM_INFO_LAYERS; i++) {
     InfoType type = s_layer_assignments[i];
     if (s_info_layers[i].layer &&
         (type == INFO_TYPE_STEPS || type == INFO_TYPE_HEART_RATE || type == INFO_TYPE_CALENDAR ||
-         (type == INFO_TYPE_PLUGIN && plugins_changed))) {
+         (type == INFO_TYPE_PLUGIN && plugins_changed) ||
+         (type == INFO_TYPE_TEMPERATURE && sub_line_changed))) {
       layer_mark_dirty(s_info_layers[i].layer);
     }
   }
@@ -574,10 +640,45 @@ static void update_next_alarm() {
   layer_mark_dirty(s_alarm_layer);
 }
 
+// The ring is part of the cached frame, so only redraw it for a new percent
+static void update_step_ring() {
+  int percent = step_ring_percent();
+  if (percent != s_last_ring_percent) {
+    s_last_ring_percent = percent;
+    invalidate_frame_cache();
+  }
+}
+
+// Calm Quiet Time: only the time, date, next alarm, moon, border and (if
+// enabled) the mesh are left
+static void update_calm() {
+  bool calm = s_calm_quiet_time && quiet_time_is_active() && !s_calm_peek_timer;
+  if (calm == s_is_calm) {
+    return;
+  }
+  s_is_calm = calm;
+  layer_set_hidden(s_animation_layer, calm);
+  for (int i = 0; i < NUM_INFO_LAYERS; i++) {
+    layer_set_hidden(s_info_layers[i].layer, calm);
+  }
+  weather_forecast_set_calm(calm);
+  invalidate_frame_cache(); // the box behind the time
+}
+
+static void calm_peek_over(void *data) {
+  s_calm_peek_timer = NULL;
+  update_calm();
+}
+
 static void update_time() {
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Update time");
   time_t temp = time(NULL);
   struct tm *tick_time = localtime(&temp);
+
+  // The language of the day and month names: strftime translates them if it is
+  // the language of the watch (""). That one can change while the watchface is
+  // running, so this is here rather than in init().
+  setlocale(LC_TIME, s_translate_date ? "" : "en_US");
 
   format_clock_time(s_time_buffer, sizeof(s_time_buffer), tick_time);
   layer_mark_dirty(s_time_layer);
@@ -590,6 +691,8 @@ static void update_time() {
   layer_mark_dirty(s_date_layer);
 
   update_step_count();
+  update_step_ring();
+  update_calm();
   update_heart_rate();
   update_day();
   PluginChange plugins_change = plugin_update_countdowns();
@@ -752,7 +855,7 @@ static void draw_frame(Layer *layer, GContext *ctx) {
   }
 
   // In case we have dark theme, we draw a border frame
-  if(BORDER_THICKNESS > 0 && is_dark_theme() && s_dark_show_border) {
+  if(BORDER_THICKNESS > 0 && is_dark_theme() && s_dark_show_border && step_ring_percent() < 0) {
     graphics_context_set_stroke_color(ctx, frame_color);
     graphics_context_set_stroke_width(ctx, BORDER_THICKNESS);
 #if defined(PBL_ROUND)
@@ -764,14 +867,16 @@ static void draw_frame(Layer *layer, GContext *ctx) {
 
   // The box in the middle, behind the time and the date. We draw it exactly from
   // the upper to the lower animated line in the same length. In the color of the
-  // background it is invisible.
+  // background it is invisible. Without the lines (calm Quiet Time) there is none.
   const int max_line_length = bounds.size.w * 0.8;
   const int line_x_start_full = (bounds.size.w - max_line_length) / 2;
   const int time_y = bounds.size.h / 2;
   const int line_y_upper = time_y - TIME_LINE_OFFSET;
   const int line_y_lower = time_y + TIME_LINE_OFFSET;
-  graphics_context_set_fill_color(ctx, get_box_color());
-  graphics_fill_rect(ctx, GRect(line_x_start_full, line_y_upper + 4, max_line_length, line_y_lower - line_y_upper - 7), 0, GCornerNone);
+  if (!s_is_calm) {
+    graphics_context_set_fill_color(ctx, get_box_color());
+    graphics_fill_rect(ctx, GRect(line_x_start_full, line_y_upper + 4, max_line_length, line_y_lower - line_y_upper - 7), 0, GCornerNone);
+  }
 
   // Dots (mesh pattern)
   if (s_enable_mesh) {
@@ -794,6 +899,11 @@ static void draw_frame(Layer *layer, GContext *ctx) {
             GPoint(x, y + CROSS_SIZE));
       }
     }
+  }
+
+  // The step ring replaces the border, on top of the mesh
+  if (step_ring_percent() >= 0) {
+    draw_step_ring(ctx, bounds);
   }
 
   // The frame layer is the bottom layer, so the framebuffer now holds
@@ -1116,6 +1226,17 @@ static void tap_handler(AccelAxisType axis, int32_t direction) {
   if (s_is_vibrating) {
     APP_LOG(APP_LOG_LEVEL_DEBUG, "Ignoring tap during vibration");
     return;
+  }
+
+  // The first flick during a calm Quiet Time only brings everything back, unless
+  // there is a forecast to dismiss. It still counts as the first one of a double
+  // flick.
+  if (s_is_calm && !weather_forecast_is_visible()) {
+    s_calm_peek_timer = app_timer_register(CALM_PEEK_MS, calm_peek_over, NULL);
+    update_calm();
+    if (s_weather_forecast_flick_mode == 1) {
+      return;
+    }
   }
 
   // If flick mode is disabled, ignore flicks entirely
@@ -1467,6 +1588,10 @@ static void init() {
   load_leading_zero_from_storage();
   load_show_quiet_time_from_storage();
   load_next_alarm_from_storage();
+  load_rain_line_from_storage();
+  load_step_ring_from_storage();
+  load_calm_quiet_time_from_storage();
+  load_translate_date_from_storage();
   load_custom_lines_from_storage();
   plugin_load_from_storage();
 

@@ -83,9 +83,9 @@ static bool format_other_day(time_t at, const char *text, char *buffer, size_t s
   struct tm today = *localtime(&now);
   struct tm day = *localtime(&at);
   if (day.tm_year == today.tm_year && day.tm_yday == today.tm_yday) return false;
-  char prefix[12];
+  char prefix[24]; // translated names can take 2-3 bytes per letter
   if (at - now < 6 * 24 * 60 * 60) {
-    strftime(prefix, sizeof(prefix), "%a ", &day);
+    if (strftime(prefix, sizeof(prefix), "%a ", &day) == 0) prefix[0] = '\0';
     size_t len = strlen(prefix) < size ? strlen(prefix) : size - 1;
     memcpy(buffer, prefix, len);
     strncpy(buffer + len, text, size - len - 1);

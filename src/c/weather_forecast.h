@@ -35,6 +35,7 @@ void weather_forecast_show();
 
 // Check if weather detail screen is currently visible
 bool weather_forecast_is_visible();
+void weather_forecast_set_calm(bool calm);
 
 // Update forecast icons after data changes
 void weather_forecast_update_icons();

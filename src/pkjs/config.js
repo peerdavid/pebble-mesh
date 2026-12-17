@@ -66,6 +66,13 @@ module.exports = [
         "defaultValue": true
       },
       {
+        "type": "toggle",
+        "messageKey": "CALM_QUIET_TIME",
+        "label": "Calm Quiet Time",
+        "description": "Show only the time, date and next alarm while Quiet Time is on. Flick your wrist to see everything for a few seconds.",
+        "defaultValue": false
+      },
+      {
         "type": "select",
         "messageKey": "NEXT_ALARM",
         "label": "Next Alarm",
@@ -108,6 +115,13 @@ module.exports = [
         "attributes": {
           "placeholder": " %a %d"
         }
+      },
+      {
+        "type": "toggle",
+        "messageKey": "TRANSLATE_DATE",
+        "label": "Translate Date",
+        "description": "Show day and month names in your watch's language.",
+        "defaultValue": false
       },
       {
         "type": "heading",
@@ -317,6 +331,14 @@ module.exports = [
           "max": 100000,
           "placeholder": "10000"
         }
+      },
+      {
+        "type": "toggle",
+        "messageKey": "STEP_RING",
+        "label": "Step Ring",
+        "description": "The outer ring fills with your steps and turns green at your step goal. The shoe is then only an outline. In the dark theme it needs Show Border.",
+        "defaultValue": false,
+        "capabilities": ["ROUND"]
       }
     ]
   },
@@ -352,6 +374,13 @@ module.exports = [
             "value": "fahrenheit"
           }
         ]
+      },
+      {
+        "type": "toggle",
+        "messageKey": "RAIN_LINE",
+        "label": "Rain Line",
+        "description": "When rain is less than 4 hours away, show \"Rain at 4 PM\" instead of the city under the temperature, then \"Rain until 6 PM\".",
+        "defaultValue": false
       },
       {
         "type": "select",
