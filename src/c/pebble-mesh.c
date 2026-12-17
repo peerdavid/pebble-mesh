@@ -78,7 +78,7 @@ static bool s_is_vibrating = false;
 
 // Buffer to hold the time string (e.g., "12:34" or "23:59")
 static char s_time_buffer[9];
-static char s_date_buffer[20];
+static char s_date_buffer[40]; // translated names can take 2-3 bytes per letter
 
 // Forward declarations
 static void update_time();
@@ -457,6 +457,17 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     }
   }
 
+  // Read translate date
+  Tuple *translate_date_tuple = dict_find(iterator, MESSAGE_KEY_TRANSLATE_DATE);
+  if (translate_date_tuple) {
+    int new_val = (int)translate_date_tuple->value->int32;
+    if (new_val != s_translate_date) {
+      s_translate_date = new_val;
+      save_translate_date_to_storage();
+      update_time();
+    }
+  }
+
   // Read vibrate on disconnect
   Tuple *vibrate_tuple = dict_find(iterator, MESSAGE_KEY_VIBRATE_ON_DISCONNECT);
   if (vibrate_tuple) {
@@ -663,6 +674,11 @@ static void update_time() {
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Update time");
   time_t temp = time(NULL);
   struct tm *tick_time = localtime(&temp);
+
+  // The language of the day and month names: strftime translates them if it is
+  // the language of the watch (""). That one can change while the watchface is
+  // running, so this is here rather than in init().
+  setlocale(LC_TIME, s_translate_date ? "" : "en_US");
 
   format_clock_time(s_time_buffer, sizeof(s_time_buffer), tick_time);
   layer_mark_dirty(s_time_layer);
@@ -1575,6 +1591,7 @@ static void init() {
   load_rain_line_from_storage();
   load_step_ring_from_storage();
   load_calm_quiet_time_from_storage();
+  load_translate_date_from_storage();
   load_custom_lines_from_storage();
   plugin_load_from_storage();
 

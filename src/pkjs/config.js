@@ -117,6 +117,13 @@ module.exports = [
         }
       },
       {
+        "type": "toggle",
+        "messageKey": "TRANSLATE_DATE",
+        "label": "Translate Date",
+        "description": "Show day and month names in your watch's language.",
+        "defaultValue": false
+      },
+      {
         "type": "heading",
         "defaultValue": "Light Theme",
         "size": 4
