@@ -104,6 +104,7 @@
       "RAIN_LINE",
       "RAIN_START",
       "RAIN_END",
+      "STEP_RING",
       "CUSTOM_URL",
       "CUSTOM_REGEX_1",
       "CUSTOM_REGEX_2",

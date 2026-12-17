@@ -57,6 +57,7 @@ static AppTimer *s_animation_timer = NULL;
 static int s_animation_refreshes_left = 0; // characters of the time still to type
 static bool s_last_was_dark = false;
 static bool s_last_was_quiet = false;
+static int s_last_ring_percent = -1;
 
 // Cached rendering of the frame layer (background, border, mesh). The frame
 // only changes with theme/config, but its update proc runs on every render
@@ -83,6 +84,7 @@ static void try_start_animation_timer();
 static void try_stop_animation_timer();
 static void draw_frame(Layer *layer, GContext *ctx);
 static void invalidate_frame_cache();
+static void update_step_ring();
 static void draw_animation(Layer *layer, GContext *ctx);
 static void draw_time(Layer *layer, GContext *ctx);
 static void draw_date(Layer *layer, GContext *ctx);
@@ -255,6 +257,7 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
       APP_LOG(APP_LOG_LEVEL_DEBUG, "Step goal changed to: %d", s_step_goal);
       // Redraw steps info layer to update the progress bar
       info_layers_need_update = true;
+      update_step_ring();
     }
   }
 
@@ -422,6 +425,18 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
       s_rain_line = new_val;
       save_rain_line_to_storage();
       info_layers_need_update = true;
+    }
+  }
+
+  // Read step ring
+  Tuple *step_ring_tuple = dict_find(iterator, MESSAGE_KEY_STEP_RING);
+  if (step_ring_tuple) {
+    int new_val = (int)step_ring_tuple->value->int32;
+    if (new_val != s_step_ring) {
+      s_step_ring = new_val;
+      save_step_ring_to_storage();
+      update_step_ring();
+      info_layers_need_update = true; // the shoe is filled only without the ring
     }
   }
 
@@ -597,6 +612,15 @@ static void update_next_alarm() {
   layer_mark_dirty(s_alarm_layer);
 }
 
+// The ring is part of the cached frame, so only redraw it for a new percent
+static void update_step_ring() {
+  int percent = step_ring_percent();
+  if (percent != s_last_ring_percent) {
+    s_last_ring_percent = percent;
+    invalidate_frame_cache();
+  }
+}
+
 static void update_time() {
   APP_LOG(APP_LOG_LEVEL_DEBUG, "Update time");
   time_t temp = time(NULL);
@@ -613,6 +637,7 @@ static void update_time() {
   layer_mark_dirty(s_date_layer);
 
   update_step_count();
+  update_step_ring();
   update_heart_rate();
   update_day();
   PluginChange plugins_change = plugin_update_countdowns();
@@ -775,7 +800,7 @@ static void draw_frame(Layer *layer, GContext *ctx) {
   }
 
   // In case we have dark theme, we draw a border frame
-  if(BORDER_THICKNESS > 0 && is_dark_theme() && s_dark_show_border) {
+  if(BORDER_THICKNESS > 0 && is_dark_theme() && s_dark_show_border && step_ring_percent() < 0) {
     graphics_context_set_stroke_color(ctx, frame_color);
     graphics_context_set_stroke_width(ctx, BORDER_THICKNESS);
 #if defined(PBL_ROUND)
@@ -817,6 +842,11 @@ static void draw_frame(Layer *layer, GContext *ctx) {
             GPoint(x, y + CROSS_SIZE));
       }
     }
+  }
+
+  // The step ring replaces the border, on top of the mesh
+  if (step_ring_percent() >= 0) {
+    draw_step_ring(ctx, bounds);
   }
 
   // The frame layer is the bottom layer, so the framebuffer now holds
@@ -1491,6 +1521,7 @@ static void init() {
   load_show_quiet_time_from_storage();
   load_next_alarm_from_storage();
   load_rain_line_from_storage();
+  load_step_ring_from_storage();
   load_custom_lines_from_storage();
   plugin_load_from_storage();
 

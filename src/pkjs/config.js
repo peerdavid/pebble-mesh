@@ -317,6 +317,14 @@ module.exports = [
           "max": 100000,
           "placeholder": "10000"
         }
+      },
+      {
+        "type": "toggle",
+        "messageKey": "STEP_RING",
+        "label": "Step Ring",
+        "description": "The outer ring fills with your steps and turns green at your step goal. The shoe is then only an outline. In the dark theme it needs Show Border.",
+        "defaultValue": false,
+        "capabilities": ["ROUND"]
       }
     ]
   },

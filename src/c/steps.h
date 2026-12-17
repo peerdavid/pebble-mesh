@@ -18,6 +18,9 @@ extern int step_count;
  */
 void draw_steps_info(InfoLayer* info_layer);
 void update_step_count();
+// Share of the step goal the ring shows in percent, -1 = plain border
+int step_ring_percent();
+void draw_step_ring(GContext *ctx, GRect screen);
 void load_step_icon();
 
 #endif // STEPS_H
