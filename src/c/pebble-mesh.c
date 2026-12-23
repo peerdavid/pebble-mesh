@@ -99,6 +99,7 @@ static void draw_alarm(Layer *layer, GContext *ctx);
 static void inbox_received_callback(DictionaryIterator *iterator, void *context);
 static void delayed_weather_request(void *data);
 static void delayed_custom_url_request(void *data);
+static void vibrate_hourly();
 static void init_info_layers(GRect bounds);
 static void update_all_info_layers();
 static void draw_info_for_type(InfoType info_type, InfoLayer* info_layer);
@@ -465,6 +466,16 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
       s_translate_date = new_val;
       save_translate_date_to_storage();
       update_time();
+    }
+  }
+
+  // Read hourly buzz
+  Tuple *hourly_buzz_tuple = dict_find(iterator, MESSAGE_KEY_HOURLY_BUZZ);
+  if (hourly_buzz_tuple) {
+    int new_val = (int)hourly_buzz_tuple->value->int32;
+    if (new_val != s_hourly_buzz) {
+      s_hourly_buzz = new_val;
+      save_hourly_buzz_to_storage();
     }
   }
 
@@ -1082,6 +1093,11 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     update_colors(); // updates s_last_was_dark itself
   }
 
+  if (s_hourly_buzz && (units_changed & HOUR_UNIT) && tick_time->tm_min == 0 &&
+      !quiet_time_is_active()) {
+    vibrate_hourly();
+  }
+
   // The type-in animation only plays on window appear (see
   // main_window_appear) - replaying it every minute costs 5 extra display
   // refreshes and timer wakeups per minute, which adds up on battery.
@@ -1186,6 +1202,21 @@ static void vibrate_connection_changed() {
   vibes_enqueue_custom_pattern(pattern);
   // 100+200+100+200+100 = 700ms + buffer
   app_timer_register(900, vibrate_done_callback, NULL);
+}
+
+// A short tap at the start of every hour (Hourly Buzz)
+static void vibrate_hourly() {
+  if (s_is_vibrating) {
+    return;
+  }
+  static const uint32_t segments[] = {100};
+  VibePattern pattern = {
+    .durations = segments,
+    .num_segments = ARRAY_LENGTH(segments),
+  };
+  s_is_vibrating = true;
+  vibes_enqueue_custom_pattern(pattern);
+  app_timer_register(300, vibrate_done_callback, NULL);
 }
 
 // Update all info layers according to current assignments
@@ -1592,6 +1623,7 @@ static void init() {
   load_step_ring_from_storage();
   load_calm_quiet_time_from_storage();
   load_translate_date_from_storage();
+  load_hourly_buzz_from_storage();
   load_custom_lines_from_storage();
   plugin_load_from_storage();
 

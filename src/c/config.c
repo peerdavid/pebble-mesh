@@ -26,6 +26,7 @@ int s_rain_line = 0;
 int s_step_ring = 0;
 int s_calm_quiet_time = 0;
 int s_translate_date = 0;
+int s_hourly_buzz = 0;
 
 InfoLayer s_info_layers[NUM_INFO_LAYERS];
 InfoType s_layer_assignments[NUM_INFO_LAYERS] = {
@@ -407,6 +408,16 @@ void save_translate_date_to_storage() {
 void load_translate_date_from_storage() {
   if (persist_exists(PERSIST_KEY_TRANSLATE_DATE)) {
     s_translate_date = persist_read_int(PERSIST_KEY_TRANSLATE_DATE);
+  }
+}
+
+void save_hourly_buzz_to_storage() {
+  persist_write_int(PERSIST_KEY_HOURLY_BUZZ, s_hourly_buzz);
+}
+
+void load_hourly_buzz_from_storage() {
+  if (persist_exists(PERSIST_KEY_HOURLY_BUZZ)) {
+    s_hourly_buzz = persist_read_int(PERSIST_KEY_HOURLY_BUZZ);
   }
 }
 

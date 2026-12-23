@@ -53,6 +53,13 @@ module.exports = [
       },
       {
         "type": "toggle",
+        "messageKey": "HOURLY_BUZZ",
+        "label": "Hourly Buzz",
+        "description": "A short tap at the start of every hour while this watch face is on screen. Skipped during Quiet Time.",
+        "defaultValue": false
+      },
+      {
+        "type": "toggle",
         "messageKey": "ENABLE_MESH",
         "label": "Enable Mesh",
         "description": "Wait... you're disabling the mesh on a watchface called Mesh? Bold move. Improves readability, destroys identity.",
