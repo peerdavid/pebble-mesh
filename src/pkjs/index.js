@@ -33,6 +33,7 @@ var config = {
   calmQuietTime: false, // Show only time, date and alarm during Quiet Time
   translateDate: false, // Day and month names in the language of the watch
   hourlyBuzz: false, // A short tap at the start of every hour
+  customRefreshMinutes: 30, // How often the custom data is fetched
   customUrl: '', // URL to fetch custom data from
   customRegexLine1: '', // regex to extract the big line; empty = whole page is line 1
   customRegexLine2: '' // regex to extract the small line; empty = no second line
@@ -177,6 +178,9 @@ if (localStorage.getItem('TRANSLATE_DATE') !== null) {
 }
 if (localStorage.getItem('HOURLY_BUZZ') !== null) {
   config.hourlyBuzz = (localStorage.getItem('HOURLY_BUZZ') === 'true');
+}
+if (localStorage.getItem('CUSTOM_REFRESH') !== null) {
+  config.customRefreshMinutes = parseInt(localStorage.getItem('CUSTOM_REFRESH')) || 30;
 }
 if (localStorage.getItem('CUSTOM_URL') !== null) {
   config.customUrl = localStorage.getItem('CUSTOM_URL');
@@ -704,7 +708,8 @@ function sendConfigToPebble() {
     'STEP_RING': config.stepRing ? 1 : 0,
     'CALM_QUIET_TIME': config.calmQuietTime ? 1 : 0,
     'TRANSLATE_DATE': config.translateDate ? 1 : 0,
-    'HOURLY_BUZZ': config.hourlyBuzz ? 1 : 0
+    'HOURLY_BUZZ': config.hourlyBuzz ? 1 : 0,
+    'CUSTOM_REFRESH': config.customRefreshMinutes
   });
 }
 
@@ -980,6 +985,18 @@ Pebble.addEventListener('webviewclosed', function(e) {
     fetchCustomUrl();
   }
 
+  // After the URL, so a changed refresh never fetches the old URL
+  if (dict.CUSTOM_REFRESH) {
+    var refresh = parseInt(dict.CUSTOM_REFRESH.value) || 30;
+    if (refresh !== config.customRefreshMinutes) {
+      config.customRefreshMinutes = refresh;
+      localStorage.setItem('CUSTOM_REFRESH', refresh);
+      console.log('Custom data refresh saved to: ' + refresh + ' min');
+      startCustomUpdate(); // the next fetch follows the new interval
+      layoutChanged = true;
+    }
+  }
+
   if (dict.DATE_FORMAT !== undefined) {
     config.dateFormat = dict.DATE_FORMAT.value || ' %a %d';
     localStorage.setItem('DATE_FORMAT', config.dateFormat);
@@ -1044,16 +1061,28 @@ function startPlugins() {
 // whenever the watch reconnects: a timer that starts over each time would let
 // the data get far older than that, or never update it on a shaky connection.
 var UPDATE_INTERVAL_MS = 30 * 60 * 1000;
+var periodicTimers = {};
 
-function startPeriodicUpdate(timestampKey, update) {
+function startPeriodicUpdate(timestampKey, update, intervalMs) {
+  var interval = intervalMs || UPDATE_INTERVAL_MS;
+  clearTimeout(periodicTimers[timestampKey]);
   var lastUpdate = Number(localStorage.getItem(timestampKey)) || 0;
-  var wait = lastUpdate + UPDATE_INTERVAL_MS - Date.now();
-  if (wait <= 0 || wait > UPDATE_INTERVAL_MS) { // due, or the clock was changed
+  var wait = lastUpdate + interval - Date.now();
+  if (wait <= 0 || wait > interval) { // due, or the clock was changed
     console.log('Periodic update: ' + timestampKey);
     update();
-    wait = UPDATE_INTERVAL_MS;
+    wait = interval;
   }
-  setTimeout(function() { startPeriodicUpdate(timestampKey, update); }, wait);
+  periodicTimers[timestampKey] = setTimeout(function() {
+    startPeriodicUpdate(timestampKey, update, intervalMs);
+  }, wait);
+}
+
+// Custom data has its own interval (Refresh setting)
+function startCustomUpdate() {
+  startPeriodicUpdate('CUSTOM_LAST_UPDATE', function() {
+    if (isCustomDataNeeded()) fetchCustomUrl();
+  }, config.customRefreshMinutes * 60 * 1000);
 }
 
 
@@ -1066,9 +1095,7 @@ Pebble.addEventListener('ready', function() {
   // A bit later, as a watchface that just started asks for the weather itself
   setTimeout(function() {
     startPeriodicUpdate('WEATHER_LAST_UPDATE', fetchWeatherForLocation);
-    startPeriodicUpdate('CUSTOM_LAST_UPDATE', function() {
-      if (isCustomDataNeeded()) fetchCustomUrl();
-    });
+    startCustomUpdate();
   }, 10 * 1000);
 });
 

@@ -27,6 +27,7 @@ int s_step_ring = 0;
 int s_calm_quiet_time = 0;
 int s_translate_date = 0;
 int s_hourly_buzz = 0;
+int s_custom_refresh_minutes = 30;
 
 InfoLayer s_info_layers[NUM_INFO_LAYERS];
 InfoType s_layer_assignments[NUM_INFO_LAYERS] = {
@@ -418,6 +419,19 @@ void save_hourly_buzz_to_storage() {
 void load_hourly_buzz_from_storage() {
   if (persist_exists(PERSIST_KEY_HOURLY_BUZZ)) {
     s_hourly_buzz = persist_read_int(PERSIST_KEY_HOURLY_BUZZ);
+  }
+}
+
+void save_custom_refresh_to_storage() {
+  persist_write_int(PERSIST_KEY_CUSTOM_REFRESH, s_custom_refresh_minutes);
+}
+
+void load_custom_refresh_from_storage() {
+  if (persist_exists(PERSIST_KEY_CUSTOM_REFRESH)) {
+    s_custom_refresh_minutes = persist_read_int(PERSIST_KEY_CUSTOM_REFRESH);
+  }
+  if (s_custom_refresh_minutes < 5) {
+    s_custom_refresh_minutes = 30;
   }
 }
 

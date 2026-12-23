@@ -100,6 +100,7 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
 static void delayed_weather_request(void *data);
 static void delayed_custom_url_request(void *data);
 static void vibrate_hourly();
+static void request_overdue_custom_data();
 static void init_info_layers(GRect bounds);
 static void update_all_info_layers();
 static void draw_info_for_type(InfoType info_type, InfoLayer* info_layer);
@@ -476,6 +477,16 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     if (new_val != s_hourly_buzz) {
       s_hourly_buzz = new_val;
       save_hourly_buzz_to_storage();
+    }
+  }
+
+  // Read custom data refresh (minutes)
+  Tuple *custom_refresh_tuple = dict_find(iterator, MESSAGE_KEY_CUSTOM_REFRESH);
+  if (custom_refresh_tuple) {
+    int new_val = (int)custom_refresh_tuple->value->int32;
+    if (new_val >= 5 && new_val != s_custom_refresh_minutes) {
+      s_custom_refresh_minutes = new_val;
+      save_custom_refresh_to_storage();
     }
   }
 
@@ -1098,6 +1109,8 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     vibrate_hourly();
   }
 
+  request_overdue_custom_data();
+
   // The type-in animation only plays on window appear (see
   // main_window_appear) - replaying it every minute costs 5 extra display
   // refreshes and timer wakeups per minute, which adds up on battery.
@@ -1305,6 +1318,8 @@ static void delayed_weather_request(void *data) {
 
 // Retry counter for delayed_custom_url_request — file-level so main_window_appear can reset it.
 static int s_custom_url_retries = 0;
+// When the watch last asked for custom data, so it asks at most once per interval
+static time_t s_custom_last_asked = 0;
 
 #define CUSTOM_URL_MAX_RETRIES 8
 #define CUSTOM_URL_RETRY_INTERVAL_MS 1500
@@ -1402,10 +1417,14 @@ static void init_info_layers(GRect bounds) {
 // Returns true if data received at `last_received` is old enough to
 // re-request from the phone. 0 means "never received". A last_received in
 // the future means the clock changed - treat as stale to recover.
-static bool is_data_stale(time_t last_received) {
+static bool is_older_than(time_t last_received, int max_age_seconds) {
   time_t now = time(NULL);
   return last_received == 0 || last_received > now ||
-         (now - last_received) >= DATA_MAX_AGE_SECONDS;
+         (now - last_received) >= max_age_seconds;
+}
+
+static bool is_data_stale(time_t last_received) {
+  return is_older_than(last_received, DATA_MAX_AGE_SECONDS);
 }
 
 // Returns true if any quadrant shows custom URL data. The phone ignores
@@ -1418,6 +1437,21 @@ static bool is_custom_url_slot_configured() {
     }
   }
   return false;
+}
+
+// The phone fetches the custom data on its own timer, but the phone can pause
+// that timer while its app is in the background. A request from the watch wakes
+// it up, so ask once the data is a minute overdue, at most once per interval.
+static void request_overdue_custom_data() {
+  int interval = s_custom_refresh_minutes * 60;
+  if (!is_custom_url_slot_configured() || !connection_service_peek_pebble_app_connection() ||
+      !is_older_than(s_custom_data_last_received, interval + 60) ||
+      !is_older_than(s_custom_last_asked, interval)) {
+    return;
+  }
+  s_custom_last_asked = time(NULL);
+  s_custom_url_retries = 0;
+  app_timer_register(100, delayed_custom_url_request, NULL);
 }
 
 // --- Window Load/Unload Handlers ---
@@ -1442,13 +1476,15 @@ static void main_window_appear(Window *window) {
     APP_LOG(APP_LOG_LEVEL_DEBUG, "Weather still fresh, skipping request");
   }
 
-  if (is_custom_url_slot_configured() && is_data_stale(s_custom_data_last_received)) {
+  if (is_custom_url_slot_configured() &&
+      is_older_than(s_custom_data_last_received, s_custom_refresh_minutes * 60)) {
     // Request custom URL update separately, staggered well after the weather request so it
     // doesn't immediately collide with it for the single-slot outbox (which only holds one
     // unacknowledged outgoing message at a time). Reset stale state and retry counter so a
     // fresh window appearance never inherits red text from a previous retry cycle.
     s_custom_data_stale = false;
     s_custom_url_retries = 0;
+    s_custom_last_asked = time(NULL);
     app_timer_register(1500, delayed_custom_url_request, NULL);
   } else {
     APP_LOG(APP_LOG_LEVEL_DEBUG, "Custom data still fresh, skipping request");
@@ -1624,6 +1660,7 @@ static void init() {
   load_calm_quiet_time_from_storage();
   load_translate_date_from_storage();
   load_hourly_buzz_from_storage();
+  load_custom_refresh_from_storage();
   load_custom_lines_from_storage();
   plugin_load_from_storage();
 

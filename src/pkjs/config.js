@@ -429,10 +429,22 @@ module.exports = [
         "messageKey": "CUSTOM_URL",
         "label": "Custom Data URL",
         "defaultValue": "",
-        "description": "Fetch data from a URL and show it accordingly to regex1 and regex2. Refreshed every 30 min.",
+        "description": "Fetch data from a URL and show it accordingly to regex1 and regex2.",
         "attributes": {
           "placeholder": "https://example.com/data"
         }
+      },
+      {
+        "type": "select",
+        "messageKey": "CUSTOM_REFRESH",
+        "label": "Refresh",
+        "description": "How often to fetch the custom data. More often uses a little more battery on the watch and the phone.",
+        "defaultValue": "30",
+        "options": [
+          { "label": "Every 30 minutes", "value": "30" },
+          { "label": "Every 15 minutes", "value": "15" },
+          { "label": "Every 5 minutes", "value": "5" }
+        ]
       },
       {
         "type": "input",

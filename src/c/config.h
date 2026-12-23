@@ -57,6 +57,7 @@
 #define PERSIST_KEY_RAIN_END 70
 #define PERSIST_KEY_TRANSLATE_DATE 71
 #define PERSIST_KEY_HOURLY_BUZZ 72
+#define PERSIST_KEY_CUSTOM_REFRESH 73
 
 // Background color choices. Must match BG_COLOR_ENUM in src/pkjs/index.js.
 // The settings UI only offers WHITE, BLACK and GRAY on BW platforms. Color
@@ -170,6 +171,7 @@ extern int s_step_ring; // 1 = the outer ring shows the steps (round displays)
 extern int s_calm_quiet_time; // 1 = only time, date and alarm during Quiet Time
 extern int s_translate_date; // 1 = day and month names in the language of the watch, 0 = English
 extern int s_hourly_buzz; // 1 = a short tap at the start of every hour
+extern int s_custom_refresh_minutes; // how often the custom data is fetched
 extern char s_custom_line1[33]; // Extracted first line (large font)
 extern char s_custom_line2[33]; // Extracted second line (small font), empty = single line
 extern time_t s_custom_data_last_received; // 0 = never received live data
@@ -221,6 +223,8 @@ void save_translate_date_to_storage();
 void load_translate_date_from_storage();
 void save_hourly_buzz_to_storage();
 void load_hourly_buzz_from_storage();
+void save_custom_refresh_to_storage();
+void load_custom_refresh_from_storage();
 void save_custom_lines_to_storage();
 void load_custom_lines_from_storage();
 bool is_dark_theme();
