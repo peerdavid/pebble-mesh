@@ -53,6 +53,13 @@ module.exports = [
       },
       {
         "type": "toggle",
+        "messageKey": "HOURLY_BUZZ",
+        "label": "Hourly Buzz",
+        "description": "A short tap at the start of every hour while this watch face is on screen. Skipped during Quiet Time.",
+        "defaultValue": false
+      },
+      {
+        "type": "toggle",
         "messageKey": "ENABLE_MESH",
         "label": "Enable Mesh",
         "description": "Wait... you're disabling the mesh on a watchface called Mesh? Bold move. Improves readability, destroys identity.",
@@ -64,6 +71,13 @@ module.exports = [
         "label": "Show Quiet Time",
         "description": "Show a small moon at the top while Quiet Time is on.",
         "defaultValue": true
+      },
+      {
+        "type": "toggle",
+        "messageKey": "CALM_QUIET_TIME",
+        "label": "Calm Quiet Time",
+        "description": "Show only the time, date and next alarm while Quiet Time is on. Flick your wrist to see everything for a few seconds.",
+        "defaultValue": false
       },
       {
         "type": "select",
@@ -108,6 +122,13 @@ module.exports = [
         "attributes": {
           "placeholder": " %a %d"
         }
+      },
+      {
+        "type": "toggle",
+        "messageKey": "TRANSLATE_DATE",
+        "label": "Translate Date",
+        "description": "Show day and month names in your watch's language.",
+        "defaultValue": false
       },
       {
         "type": "heading",
@@ -317,6 +338,14 @@ module.exports = [
           "max": 100000,
           "placeholder": "10000"
         }
+      },
+      {
+        "type": "toggle",
+        "messageKey": "STEP_RING",
+        "label": "Step Ring",
+        "description": "The outer ring fills with your steps and turns green at your step goal. The shoe is then only an outline. In the dark theme it needs Show Border.",
+        "defaultValue": false,
+        "capabilities": ["ROUND"]
       }
     ]
   },
@@ -352,6 +381,13 @@ module.exports = [
             "value": "fahrenheit"
           }
         ]
+      },
+      {
+        "type": "toggle",
+        "messageKey": "RAIN_LINE",
+        "label": "Rain Line",
+        "description": "When rain is less than 4 hours away, show \"Rain at 4 PM\" instead of the city under the temperature, then \"Rain until 6 PM\".",
+        "defaultValue": false
       },
       {
         "type": "select",
@@ -393,10 +429,22 @@ module.exports = [
         "messageKey": "CUSTOM_URL",
         "label": "Custom Data URL",
         "defaultValue": "",
-        "description": "Fetch data from a URL and show it accordingly to regex1 and regex2. Refreshed every 30 min.",
+        "description": "Fetch data from a URL and show it accordingly to regex1 and regex2.",
         "attributes": {
           "placeholder": "https://example.com/data"
         }
+      },
+      {
+        "type": "select",
+        "messageKey": "CUSTOM_REFRESH",
+        "label": "Refresh",
+        "description": "How often to fetch the custom data. More often uses a little more battery on the watch and the phone.",
+        "defaultValue": "30",
+        "options": [
+          { "label": "Every 30 minutes", "value": "30" },
+          { "label": "Every 15 minutes", "value": "15" },
+          { "label": "Every 5 minutes", "value": "5" }
+        ]
       },
       {
         "type": "input",

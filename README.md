@@ -22,6 +22,12 @@ Pebble Mesh is an open-source, retro-digital watch face designed for maximum cla
 - Temperature Unit: °C, °F
 - Show Quiet Time: A small moon at the top while Quiet Time is on
 - Next Alarm: The next alarm set on the watch, when it rings within 12 hours. Off, next to the date, or at the bottom (Pebble Round 2 only). Not available on Pebble Time and Pebble 2.
+- Translate Date: Day and month names in the language of the watch
+- Calm Quiet Time: Only the time, date and next alarm while Quiet Time is on. A flick brings everything back for a few seconds.
+- Rain Line: "Rain at 4 PM" or "Rain until 6 PM" instead of the location when rain is near
+- Step Ring: The outer ring fills with your steps and turns green at the step goal (Pebble Round 2)
+- Hourly Buzz: A short tap at the start of every hour while Mesh is on screen. Skipped during Quiet Time.
+- Custom Data Refresh: Load the custom URL every 30, 15 or 5 minutes
 - Leading Zero: 07:30 or 7:30 (12-hour clock)
 - Background Color: Any color of the watch, for the light and the dark theme (black, white or gray on black-and-white watches)
 - Box Color: Color of the box behind the time, for the light and the dark theme. Select the background color to hide it

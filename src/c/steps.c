@@ -11,7 +11,39 @@ int step_count = 0;
  * Function Implementations
  */
 
+int step_ring_percent() {
+  // The dark theme can hide its border, the light theme has none to hide
+  bool visible = PBL_IF_ROUND_ELSE(true, false) && s_step_ring && (is_light_theme() || s_dark_show_border);
+  if (!visible || s_step_goal <= 0) {
+    return -1;
+  }
+  return step_count >= s_step_goal ? 100 : (int)(((int64_t)step_count * 100) / s_step_goal);
+}
+
+// Fills clockwise from the top over a thin dim ring, all green at the goal
+void draw_step_ring(GContext *ctx, GRect screen) {
+#if defined(PBL_ROUND)
+  int percent = step_ring_percent();
+  int32_t end = TRIG_MAX_ANGLE * percent / 100;
+  GRect ring = grect_inset(screen, GEdgeInsets(1));
+  if (percent < 100) {
+    graphics_context_set_fill_color(ctx, is_light_theme() ? GColorLightGray : GColorDarkGray);
+    graphics_fill_radial(ctx, grect_inset(ring, GEdgeInsets(1)), GOvalScaleModeFitCircle, 2, end, TRIG_MAX_ANGLE);
+  }
+  if (percent > 0) {
+    // Bright green hardly shows on white
+    GColor goal_color = is_light_theme() ? GColorIslamicGreen : GColorGreen;
+    graphics_context_set_fill_color(ctx, percent < 100 ? get_text_color() : goal_color);
+    graphics_fill_radial(ctx, ring, GOvalScaleModeFitCircle, 5, 0, end);
+  }
+#endif
+}
+
 static void step_icon_layer_update_proc(Layer *layer, GContext *ctx) {
+  if (step_ring_percent() >= 0) {
+    draw_shoe_icon(ctx, layer_get_bounds(layer), 0); // the ring shows the progress
+    return;
+  }
   int permille = s_step_goal > 0 ? (int)(((int64_t)step_count * 1000) / s_step_goal) : 0;
   draw_shoe_icon(ctx, layer_get_bounds(layer), permille);
 }

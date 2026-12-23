@@ -3,6 +3,7 @@
 #include "config.h"
 #include "weather.h"
 #include "icons.h"
+#include "steps.h"
 
 static Layer *s_forecast_top_layer = NULL;
 static Layer *s_forecast_bottom_layer = NULL;
@@ -273,8 +274,12 @@ static void draw_forecast_top(Layer *layer, GContext *ctx) {
 // The forecast bars are painted over the circular dark-theme border, so
 // redraw the visible part of it (same geometry as draw_frame) in the bar.
 static void draw_round_border(Layer *layer, GContext *ctx) {
-  if (!(is_dark_theme() && s_dark_show_border)) return;
   GRect frame = layer_get_frame(layer);
+  if (step_ring_percent() >= 0) {
+    draw_step_ring(ctx, GRect(-frame.origin.x, -frame.origin.y, s_screen_bounds.size.w, s_screen_bounds.size.h));
+    return;
+  }
+  if (!(is_dark_theme() && s_dark_show_border)) return;
   GPoint center = GPoint(s_screen_bounds.size.w / 2 - frame.origin.x,
                          s_screen_bounds.size.h / 2 - frame.origin.y);
   graphics_context_set_stroke_color(ctx, get_text_color());
@@ -729,5 +734,13 @@ void weather_forecast_show() {
 }
 
 bool weather_forecast_is_visible() {
-  return s_is_visible;
+  return s_is_visible && !layer_get_hidden(s_forecast_top_layer);
+}
+
+// Hides a forecast that stays until it is dismissed, without dismissing it.
+// One that was opened for a few seconds may finish.
+void weather_forecast_set_calm(bool calm) {
+  bool hidden = calm && forecast_display_ms() == 0;
+  layer_set_hidden(s_forecast_top_layer, hidden);
+  layer_set_hidden(s_forecast_bottom_layer, hidden);
 }
